@@ -1,8 +1,8 @@
 # One-shot: Goblin Gold
 
-A complete game from one prompt, made by a coding agent with MonoGame.AgentTools installed. The game
-is in [GoblinGold](GoblinGold), exactly as the agent wrote it; its [README](GoblinGold/README.md) is
-the agent's own, with the controls and the choices it made.
+A complete game from one prompt, made by a coding agent with Synthapixel.MonoGame.AgentTools installed.
+The game is in [GoblinGold](GoblinGold), exactly as the agent wrote it; its [README](GoblinGold/README.md)
+is the agent's own, with the controls and the choices it made.
 
 <p align="center">
   <em>One-shotted by Claude Opus 5.5 Medium, 18 minutes, $3.76 (API cost).</em><br>
@@ -37,7 +37,7 @@ instructions, as any agent would in a project set up with the [Quick Start](../.
 | Model | Claude Opus 5.5, medium effort |
 | Claude Code | 2.1.330 |
 | .NET SDK / MonoGame | 11.0.100 / 3.8.6.1 |
-| MonoGame.AgentTools | 0.2.0 |
+| Synthapixel.MonoGame.AgentTools | 0.2.0 |
 | Time | 18 minutes |
 | Tokens | 4.48 M: 89 K output, 4.24 M cache read, 142 K cache write, 72 uncached input |
 | Cost | $3.76 at API list price |
