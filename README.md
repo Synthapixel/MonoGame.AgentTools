@@ -57,7 +57,7 @@ of the output. The tools allocate nothing per frame.
 1. Reference the package from your game's executable project:
 
    ```xml
-   <PackageReference Include="Synthapixel.MonoGame.AgentTools" Version="0.2.0" />
+   <PackageReference Include="Synthapixel.MonoGame.AgentTools" Version="0.2.1" />
    ```
 
 2. Attach it in `Main`, before `Run`:

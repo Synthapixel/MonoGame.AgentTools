@@ -6,7 +6,7 @@ For using the tools, start with the [README](../README.md).
 
 Status: steps 1 to 4 implemented (batch capture, live stats, warm-up gates, hitch report, Release
 stripping, the MCP server with contact sheets, comparisons and GIFs, scripted input and replay, capture
-and profile runs, recorded sessions, the HUD in captures), released as 0.2.0. Sections are
+and profile runs, recorded sessions, the HUD in captures), released as 0.2.1. Sections are
 labeled by design step, which isn't the package version (see Versions). It was extracted from the
 capture harness, profiler and HUD of a MonoGame 3D visual-effects game, the "sample game" that many
 entries' measurements come from.
@@ -900,6 +900,10 @@ The options grew one flag at a time, and two runs needed several flags together:
   isn't `VersionPrefix`, and pushes them to nuget.org through trusted publishing: the job trades
   GitHub's OIDC token for an API key that lasts an hour, so the repository stores no key. NuGet
   recommends it over long-lived keys, as PyPI and npm do with their trusted publishers.
+- **Versions come from the build.** Packing stamps the package version into the MCP package's
+  `.mcp/server.json`, the one path nuget.org reads it from, and CI fails the pack without it; the
+  `setup` guide gives the server's own version for the library's package reference. 0.2.0 shipped with
+  a hand-written `0.2.0-dev` there, under a path nuget.org didn't find.
 
 ## Unknown tool arguments (step 4)
 
