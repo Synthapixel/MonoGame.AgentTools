@@ -5,8 +5,8 @@ follows, the alternatives rejected, and the measurements behind it. Where a tech
 marked experimental, with the standard alternative named. For using the tools, start with the
 [README](../README.md).
 
-Measurements were taken on MonoGame 3.8.5 DesktopGL, on a 3D particle-effects game (the effects game below)
-and the input probe in `tests/`, unless an entry says otherwise.
+Measurements were taken on MonoGame 3.8.5 DesktopGL, on a 3D particle-effects game (called "the effects
+game" here) and the input probe in `tests/`, unless an entry says otherwise.
 
 ## Goals
 
