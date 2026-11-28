@@ -137,6 +137,26 @@ public sealed class InputCaptureTests : IDisposable
     }
 
     [Fact]
+    public void A_capture_ends_when_the_game_exits()
+    {
+        SkipWithoutDesktop();
+        // The probe calls Exit() in the first Update past 0.5 s: frame 30 of 120 planned, since MonoGame's
+        // 60 Hz step is 166,667 ticks.
+        Run(Probe, "--agenttools-capture", Path.Combine(_folder, "exit"), "--agenttools-duration", "2s", "--agenttools-save", "every:10", "--exit-after", "0.5");
+
+        var summary = Summary("exit");
+        Assert.Equal(30, summary.GetProperty("frames").GetInt32());
+        var exit = summary.GetProperty("exit");
+        Assert.Equal((30, "update", 120), (exit.GetProperty("frame").GetInt32(), exit.GetProperty("during").GetString(), exit.GetProperty("plannedFrames").GetInt32()));
+        Assert.Equal(31, File.ReadAllLines(Path.Combine(_folder, "exit", "frames.csv")).Length);
+        // Frame 30's Update called Exit(), so, as in Game.Tick, it isn't drawn, and so isn't saved.
+        Assert.Equal(["f0010.png", "f0020.png"], Directory.GetFiles(Path.Combine(_folder, "exit", "frames")).Select(Path.GetFileName).Order());
+        var sheetFrames = summary.GetProperty("files").GetProperty("sheetFrames").EnumerateArray().Select(f => f.GetInt32()).ToArray();
+        Assert.NotEmpty(sheetFrames);
+        Assert.All(sheetFrames, f => Assert.True(f < 30, $"sheet frame {f}"));
+    }
+
+    [Fact]
     public void Live_play_records_each_session_under_the_repository_root()
     {
         SkipWithoutDesktop();

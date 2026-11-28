@@ -23,6 +23,12 @@ internal static class CaptureBrief
         var size = root.TryGetProperty("backbuffer", out var b) ? $", {b.GetProperty("width").GetInt32()}x{b.GetProperty("height").GetInt32()}" : "";
         var paced = root.TryGetProperty("mode", out var mode) && mode.GetString() == "profile" ? "paced in real time, " : "";
         Line($"{Int(root, "frames")} frames, {paced}{Timing(root)}: {Num(root, "simSeconds")} s game time, {Num(root, "wallSeconds")} s wall{size}");
+        if (root.TryGetProperty("exit", out var exit))
+        {
+            var frame = exit.GetProperty("frame").GetInt32();
+            var update = exit.GetProperty("during").GetString() == "update";
+            Line($"Exit: the game called Exit() in f{frame}'s {(update ? "Update" : "Draw")}, so the run ended there, as the game does{(update ? $" (f{frame} isn't drawn)" : "")}; {Int(exit, "plannedFrames")} frames were planned");
+        }
         if (root.TryGetProperty("input", out var input))
         {
             var events = input.GetProperty("events").GetInt32();

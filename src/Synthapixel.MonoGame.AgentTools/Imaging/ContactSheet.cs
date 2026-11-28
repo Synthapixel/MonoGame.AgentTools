@@ -57,8 +57,13 @@ internal sealed class ContactSheet
         }
     }
 
-    public void Save(string path)
-        => new PngEncoder().Save(path, Width, Height, _pixels);
+    /// <summary>Saves the rows holding the first <paramref name="tiles"/> tiles: fewer than planned when the run ended early.</summary>
+    public void Save(string path, int tiles)
+    {
+        var rows = Math.Max(1, (tiles + _columns - 1) / _columns);
+        var height = Math.Min(Height, rows * _tileHeight + (rows - 1) * Gap);
+        new PngEncoder().Save(path, Width, height, _pixels.AsSpan(0, Width * height));
+    }
 
     /// <summary>Evenly spaced frame numbers (1-based) across <paramref name="frames"/>, first and last included.</summary>
     public static int[] PickFrames(int frames, int tiles)

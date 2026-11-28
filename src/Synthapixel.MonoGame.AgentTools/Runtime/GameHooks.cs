@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.Xna.Framework;
 
 namespace Synthapixel.MonoGame.AgentTools.Runtime;
@@ -22,11 +23,22 @@ internal sealed class GameHooks
         BeginRun = Bind<Action>(type, "BeginRun", game);
         Initialize = Bind<Action>(type, "DoInitialize", game);
         IsInitialized = Bind<Func<bool>>(type, "get_Initialized", game);
+        _onExiting = Bind<Action<object, ExitingEventArgs>>(type, "OnExiting", game, typeof(object), typeof(ExitingEventArgs));
+        foreach (var field in new[] { ShouldExitField, SuppressDrawField })
+            if (type.GetField(field, Instance)?.FieldType != typeof(bool))
+                throw Incompatible($"Game.{field}");
+        _game = game;
 
         var platform = type.GetField("Platform", Instance)?.GetValue(game)
             ?? throw Incompatible("Game.Platform");
         BeforeRun = Bind<Func<bool>>(platform.GetType(), "BeforeRun", platform);
     }
+
+    private const string ShouldExitField = "_shouldExit";
+    private const string SuppressDrawField = "_suppressDraw";
+
+    private readonly Game _game;
+    private readonly Action<object, ExitingEventArgs> _onExiting;
 
     public Action<GameTime> Update { get; }
     public Action<GameTime> Draw { get; }
@@ -41,6 +53,28 @@ internal sealed class GameHooks
     public Func<bool> BeforeRun { get; }
 
     public static GameHooks Bind(Game game) => new(game);
+
+    /// <summary>Whether the game has called <c>Exit()</c> since this was last cleared: MonoGame's run loop skips that frame's <c>Draw</c> and ends.</summary>
+    public bool ExitRequested => ShouldExit(_game);
+
+    /// <summary>
+    /// Raises <c>Exiting</c> through the game's <c>OnExiting</c>, as <c>Game.Tick</c> does when the game has
+    /// called <c>Exit()</c>, and clears the request. Returns false if a handler cancelled the exit.
+    /// </summary>
+    public bool Exit()
+    {
+        var args = new ExitingEventArgs();
+        _onExiting(_game, args);
+        ShouldExit(_game) = false;
+        SuppressDraw(_game) = false;
+        return !args.Cancel;
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = ShouldExitField)]
+    private static extern ref bool ShouldExit(Game game);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = SuppressDrawField)]
+    private static extern ref bool SuppressDraw(Game game);
 
     private static T Bind<T>(Type type, string name, object target, params Type[] parameters) where T : Delegate
     {

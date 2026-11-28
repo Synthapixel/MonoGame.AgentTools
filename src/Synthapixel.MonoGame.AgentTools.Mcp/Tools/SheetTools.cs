@@ -68,18 +68,23 @@ internal sealed partial class SheetTools(Workspace workspace)
 
         var fps = ReadFps(folder);
         var saved = InRange(workspace.DisplayCapture(folder), SavedFrames(Path.Combine(folder, "frames"), fps), options);
-        var suffix = string.Create(CultureInfo.InvariantCulture, $"_n{count}")
+        // Named by the tiles drawn, which is fewer than asked for when fewer frames were saved in range.
+        string Suffix(int tiles) => string.Create(CultureInfo.InvariantCulture, $"_n{tiles}")
             + (region is { } r ? string.Create(CultureInfo.InvariantCulture, $"_crop{r.X}-{r.Y}-{r.Width}-{r.Height}") : "");
+        string Fewer(int tiles) => tiles < count
+            ? string.Create(CultureInfo.InvariantCulture, $"\nOnly {tiles} saved frames in range, so {tiles} tiles, not {count}.")
+            : "";
 
         if (!comparing)
         {
             var tiles = Imaging.ContactSheet.PickEvenly(saved, count);
             var image = Imaging.ContactSheet.Build(tiles, options.Columns, region, Font.Value);
-            var name = string.Create(CultureInfo.InvariantCulture, $"f{tiles[0].Frame}-f{tiles[^1].Frame}_c{options.Columns}") + suffix;
+            var name = string.Create(CultureInfo.InvariantCulture, $"f{tiles[0].Frame}-f{tiles[^1].Frame}_c{options.Columns}") + Suffix(tiles.Count);
             var png = Save(folder, name, image, out var path);
             var caption = string.Create(CultureInfo.InvariantCulture,
                 $"Sheet {workspace.Display(path)} ({image.Width}x{image.Height}), {Math.Min(options.Columns, tiles.Count)} per row: ")
-                + string.Join(", ", tiles.Select(t => string.Create(CultureInfo.InvariantCulture, $"f{t.Frame} {t.Seconds:0.000}s")));
+                + string.Join(", ", tiles.Select(t => string.Create(CultureInfo.InvariantCulture, $"f{t.Frame} {t.Seconds:0.000}s")))
+                + Fewer(tiles.Count);
             return new Sheet(caption, ImageContentBlock.FromBytes(png, "image/png"));
         }
 
@@ -98,7 +103,7 @@ internal sealed partial class SheetTools(Workspace workspace)
         var hud = Crop.Union(ReadHud(baseline), ReadHud(folder));
         var comparison = Imaging.ContactSheet.BuildComparison(pairs, region, Font.Value, changed, options.Diff, hud);
         var comparisonName = string.Create(CultureInfo.InvariantCulture,
-            $"vs-{Path.GetFileName(baseline)}_f{pairs[0].B.Frame}-f{pairs[^1].B.Frame}") + (options.Diff ? "" : "_nodiff") + suffix;
+            $"vs-{Path.GetFileName(baseline)}_f{pairs[0].B.Frame}-f{pairs[^1].B.Frame}") + (options.Diff ? "" : "_nodiff") + Suffix(pairs.Count);
         var comparisonPng = Save(folder, comparisonName, comparison, out var comparisonPath);
 
         var text = new StringBuilder()
@@ -110,6 +115,7 @@ internal sealed partial class SheetTools(Workspace workspace)
             .Append('\n')
             .AppendJoin(", ", pairs.Select((p, i) => string.Create(CultureInfo.InvariantCulture,
                 $"f{p.B.Frame} {p.B.Seconds:0.000}s {Imaging.ContactSheet.ChangedLabel(changed[i])}")));
+        text.Append(Fewer(pairs.Count));
         var onlyInB = saved.Count - shared.Count;
         if (onlyInB > 0)
             text.Append(CultureInfo.InvariantCulture, $"\n{onlyInB} frames in range were saved only in B and were skipped.");

@@ -125,6 +125,13 @@ Use what MonoGame provides before adding anything. Findings in MonoGame's source
   pixels aren't bit-identical across GPUs and drivers, so comparing across machines needs a tolerance.
   Unity's Graphics Test Framework and Unreal's screenshot comparison likewise fix the resolution per test
   and keep reference images per platform.
+- **The game's `Exit()` ends the run**, on that frame, as Godot's `--write-movie` ends the movie when the
+  game quits. `Exit()` only sets MonoGame's private `_shouldExit` and `_suppressDraw`, which `Game.Tick`
+  acts on, so the capture reads them the same way (through `UnsafeAccessor`, without allocating): an exit
+  from `Update` skips that frame's `Draw`, and `Exiting` is raised through the game's `OnExiting`, so a
+  handler can cancel it. Running to the planned length instead would show frames the game never draws
+  and tell an agent checking that quitting works that it doesn't; the summary's `exit` records the frame
+  and the length planned.
 - **Options are prefixed `--agenttools-`** so they can't collide with a game's own. Invalid options print
   the usage and exit 2; a failed capture writes `error.txt` and exits 1.
 - **Real headless rendering** (WARP, llvmpipe) is out of scope; the hidden window is the headless mode.

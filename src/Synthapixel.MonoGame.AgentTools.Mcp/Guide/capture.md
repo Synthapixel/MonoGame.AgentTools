@@ -9,6 +9,11 @@ the game exits. The same build, arguments and input produce the same frames, so 
 compared before and after a change. The machine's own mouse, lock keys and gamepads never reach a
 capture; `input` drives them (topic input). Pixels can differ slightly across GPUs and drivers.
 
+If the game calls `Exit()`, the run ends on that frame, as it does in play, and the result says so
+(summary.json `exit`: the frame, whether `Update` or `Draw` called it, and the frames planned). An exit
+from `Update` skips that frame's `Draw`, as MonoGame does, so that frame isn't saved. An `Exiting`
+handler that cancels the exit keeps the run going.
+
 Options: `duration` with its unit, `"3s"` or `"150f"` (default 1s, or to 1 s after the last input
 event); `fps` (default: the game's own step); `input` and `timing` (topic input); `size` (default
 1280x720, or `native`); `save` (`all`, `none`, `every:N`, or `1,30,60`); `jitNames` (names the methods
