@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "monogame-agenttools": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["dnx", "Synthapixel.MonoGame.AgentTools.Mcp@0.2.0", "--yes", "mcp"]
+    }
+  }
+}
