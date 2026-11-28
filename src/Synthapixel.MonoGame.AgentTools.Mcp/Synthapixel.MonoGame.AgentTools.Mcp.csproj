@@ -9,7 +9,7 @@
     <PackageType>McpServer</PackageType>
     <ToolCommandName>monogame-agenttools</ToolCommandName>
     <PackageId>Synthapixel.MonoGame.AgentTools.Mcp</PackageId>
-    <Description>MCP server for Synthapixel.MonoGame.AgentTools: builds and captures a MonoGame game, and returns its frames, contact sheets and measurements to a coding agent.</Description>
+    <Description>MCP server for Synthapixel.MonoGame.AgentTools: builds and captures a MonoGame game, and returns its frames, contact sheets and measurements to a coding agent. Don't install it directly: add Synthapixel.MonoGame.AgentTools to your game, and its build adds this server to your .mcp.json.</Description>
     <PackageTags>monogame;agent;mcp;capture;profiling;testing</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
