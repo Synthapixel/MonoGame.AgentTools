@@ -87,18 +87,27 @@ jobs:
             # The tag must match VersionPrefix, which sets the assembly version the MCP server checks.
             prefix=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)
             if [[ "${GITHUB_REF_NAME#v}" != "$prefix" ]]; then echo "::error::Tag $GITHUB_REF_NAME doesn't match VersionPrefix $prefix"; exit 1; fi
-            echo "PACK_VERSION=-p:PackageVersion=$prefix" >> "$GITHUB_ENV"
+            # An empty suffix, not just PackageVersion, so the assemblies' informational version (reported in
+            # summary.json, and the version the setup guide gives) is the release too, not VersionPrefix-dev.
+            echo "PACK_VERSION=-p:VersionSuffix=" >> "$GITHUB_ENV"
           else echo "PACK_VERSION=-p:VersionSuffix=ci.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"; fi
       - run: dotnet pack src/Synthapixel.MonoGame.AgentTools -c Release -o out $PACK_VERSION -p:ContinuousIntegrationBuild=true
       - run: dotnet pack src/Synthapixel.MonoGame.AgentTools.Mcp -c Release -o out $PACK_VERSION -p:ContinuousIntegrationBuild=true
-      # nuget.org lists the MCP server only from exactly .mcp/server.json, and both its versions must be the package's.
-      - name: Check the MCP server metadata
+      # Each package's assembly must carry the package's version (informational, before "+commit"), and
+      # nuget.org lists the MCP server only from exactly .mcp/server.json, with the package's version twice.
+      - name: Check the packed versions
         shell: bash
         run: |
-          package=$(echo out/Synthapixel.MonoGame.AgentTools.Mcp.*.nupkg)
-          version=$(basename "$package" .nupkg); version=${version#Synthapixel.MonoGame.AgentTools.Mcp.}
-          count=$(unzip -p "$package" .mcp/server.json | grep -c "\"version\": \"$version\"" || true)
-          if [[ "$count" != 2 ]]; then echo "::error::$package needs .mcp/server.json with version $version in both places"; exit 1; fi
+          for id in Synthapixel.MonoGame.AgentTools Synthapixel.MonoGame.AgentTools.Mcp; do
+            package=$(ls out/$id.[0-9]*.nupkg)
+            version=$(basename "$package" .nupkg); version=${version#$id.}
+            dll=$(unzip -Z1 "$package" | grep -E "/$id\.dll$")
+            if ! unzip -p "$package" "$dll" | grep -aq "$version+"; then echo "::error::$dll in $package doesn't carry version $version"; exit 1; fi
+            if [[ "$id" == *.Mcp ]]; then
+              count=$(unzip -p "$package" .mcp/server.json | grep -c "\"version\": \"$version\"" || true)
+              if [[ "$count" != 2 ]]; then echo "::error::$package needs .mcp/server.json with version $version in both places"; exit 1; fi
+            fi
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: packages
