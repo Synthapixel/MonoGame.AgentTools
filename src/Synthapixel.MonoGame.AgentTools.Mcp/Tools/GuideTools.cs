@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using ModelContextProtocol.Server;
 
 namespace Synthapixel.MonoGame.AgentTools.Mcp.Tools;
@@ -10,6 +11,13 @@ internal sealed class GuideTools
     private const string ResourcePrefix = "Synthapixel.MonoGame.AgentTools.Mcp.Guide.";
 
     private static readonly Lazy<SortedDictionary<string, string>> Topics = new(Load);
+
+    /// <summary>
+    /// This server's package version, which the guides give for the library's package reference, since the
+    /// server refuses a library on another minor version: the informational version without its commit.
+    /// </summary>
+    internal static string PackageVersion { get; } =
+        (typeof(GuideTools).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
     [McpServerTool(Name = "guide", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Explains Synthapixel.MonoGame.AgentTools in depth. Call without a topic to list the topics.")]
@@ -33,7 +41,7 @@ internal sealed class GuideTools
         {
             using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
             var topic = name[ResourcePrefix.Length..^".md".Length];
-            topics[topic] = reader.ReadToEnd().ReplaceLineEndings("\n");
+            topics[topic] = reader.ReadToEnd().ReplaceLineEndings("\n").Replace("{{version}}", PackageVersion, StringComparison.Ordinal);
         }
         return topics;
     }

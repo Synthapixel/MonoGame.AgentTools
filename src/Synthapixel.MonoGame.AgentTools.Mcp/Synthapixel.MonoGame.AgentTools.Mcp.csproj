@@ -31,9 +31,28 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include=".mcp\server.json" Pack="true" PackagePath="\.mcp\" />
     <None Include="..\..\docs\package-readme.md" Pack="true" PackagePath="\README.md" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
   </ItemGroup>
+
+  <!--
+    nuget.org reads the MCP server metadata from exactly .mcp/server.json, with the package's version in
+    it. The source file holds a placeholder version; packing stamps the version being packed into a copy.
+  -->
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackMcpServerJson</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <Target Name="PackMcpServerJson">
+    <PropertyGroup>
+      <_McpServerJson>$(IntermediateOutputPath)server.json</_McpServerJson>
+      <_McpServerJsonText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/.mcp/server.json'))</_McpServerJsonText>
+      <_McpServerJsonText>$([System.Text.RegularExpressions.Regex]::Replace($(_McpServerJsonText), '"version": "[^"]*"', '"version": "$(PackageVersion)"'))</_McpServerJsonText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_McpServerJson)" Lines="$([MSBuild]::Escape($(_McpServerJsonText.TrimEnd())))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(_McpServerJson)" PackagePath=".mcp/server.json" />
+    </ItemGroup>
+  </Target>
 
 </Project>

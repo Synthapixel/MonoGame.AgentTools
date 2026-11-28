@@ -293,6 +293,15 @@ public class ServerTests
         Assert.StartsWith("# performance", GuideTools.Guide("Performance"), StringComparison.Ordinal);
         Assert.StartsWith("No topic 'nope'.", GuideTools.Guide("nope"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Setup_guide_references_the_library_at_the_servers_version()
+    {
+        var setup = GuideTools.Guide("setup");
+        Assert.Contains($"Include=\"Synthapixel.MonoGame.AgentTools\" Version=\"{GuideTools.PackageVersion}\"", setup, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{", setup, StringComparison.Ordinal);
+        Assert.DoesNotContain('+', GuideTools.PackageVersion);
+    }
 }
 
 public class WorkspaceTests
