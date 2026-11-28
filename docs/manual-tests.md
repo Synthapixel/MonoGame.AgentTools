@@ -18,7 +18,7 @@ timing with its pacing, and a live session recorded under a repository root.
 - **Check:** `dotnet test` on a Windows desktop. Pass: no skipped tests in `InputCaptureTests`.
 - **Would retire it:** a CI job with a software renderer (Mesa llvmpipe under a virtual display on Linux,
   or WARP on Windows).
-- **Last passed:** 2026-11-21, `jnoyola/cli-redesign`, Windows 11, .NET 8 and 11.
+- **Last passed:** 2026-11-21, Windows 11, .NET 8 and 11.
 
 ## A played session replays identically
 

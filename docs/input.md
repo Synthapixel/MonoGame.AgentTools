@@ -130,4 +130,4 @@ number generators, and take time from `GameTime`, not `Stopwatch` or `DateTime`.
 Input works with DesktopGL on Windows, Linux and macOS, like the rest of capture. It feeds MonoGame's own
 input path through internal members of MonoGame 3.8.5. If a MonoGame version or platform changes them,
 a capture with a script fails up front with the member's name; one without a script still runs, with a
-note that the machine's own input isn't shut out. See [Design](design.md#input-timing-and-replay-v02).
+note that the machine's own input isn't shut out. See [Design](design.md#input).
