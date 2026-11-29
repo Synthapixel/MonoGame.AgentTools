@@ -50,6 +50,10 @@ internal sealed class WarmupDetector
     private const int Capacity = 4096;
 
     private readonly WarmupSettings _settings;
+
+    /// <summary>How long every signal must stay quiet for a gate to open.</summary>
+    public double QuietSeconds => _settings.QuietSeconds;
+
     private readonly double[] _wall = new double[Capacity];
     private readonly long[] _allocated = new long[Capacity];
     private int _count;

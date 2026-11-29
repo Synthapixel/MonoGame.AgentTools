@@ -42,7 +42,9 @@ internal static class CaptureBrief
         if (root.TryGetProperty("warmup", out var warmup))
         {
             memoryFrame = warmup.GetProperty("memory") is { } m && m.GetProperty("state").GetString() == "stable" ? m.GetProperty("frame").GetInt32() : null;
-            var gates = $"memory {Gate(warmup.GetProperty("memory"))}; performance {Gate(warmup.GetProperty("performance"))}";
+            var wall = Num(root, "wallSeconds");
+            var gates = $"memory {Gate(warmup.GetProperty("memory"), "allocations or GC", wall)}; " +
+                $"performance {Gate(warmup.GetProperty("performance"), "allocations, GC or JIT", wall)}";
             Line($"Warm-up: {gates}{(gates.Contains("not reached", StringComparison.Ordinal) ? "; run longer to reach it" : "")}");
         }
 
@@ -63,7 +65,8 @@ internal static class CaptureBrief
             else
             {
                 var frames = alloc.GetProperty("framesAllocating").GetInt32();
-                Line($"Allocations over the whole run (no memory gate): game thread {Bytes(alloc.GetProperty("gameThreadBytes").GetInt64())} in {frames} frame{(frames == 1 ? "" : "s")}, other threads {Bytes(alloc.GetProperty("otherThreadsBytes").GetInt64())}{capture}");
+                var inFrames = frames > 0 ? $" in {frames} frame{(frames == 1 ? "" : "s")}" : "";
+                Line($"Allocations over the whole run (no memory gate): game thread {Bytes(alloc.GetProperty("gameThreadBytes").GetInt64())}{inFrames}, other threads {Bytes(alloc.GetProperty("otherThreadsBytes").GetInt64())}{capture}");
             }
         }
 
@@ -141,19 +144,31 @@ internal static class CaptureBrief
         };
     }
 
-    private static string Gate(JsonElement gate)
+    /// <summary>A gate's state; <paramref name="watches"/> names its signals, for a run too short for any to be seen.</summary>
+    private static string Gate(JsonElement gate, string watches, string wall)
     {
         var state = gate.GetProperty("state").GetString();
-        return state switch
-        {
-            "stable" => string.Create(CultureInfo.InvariantCulture, $"stable at f{gate.GetProperty("frame").GetInt32()}")
+        if (state == "stable")
+            return string.Create(CultureInfo.InvariantCulture, $"stable at f{gate.GetProperty("frame").GetInt32()}")
                 + (gate.GetProperty("disturbancesAfterStable").GetInt32() is var d and > 0
                     ? string.Create(CultureInfo.InvariantCulture, $", then disturbed {d} times from f{gate.GetProperty("firstDisturbanceFrame").GetInt32()}")
-                    : ""),
-            "never stabilized" => $"never stabilized (blocked by {gate.GetProperty("blocking").GetString()}, {Bytes((long)gate.GetProperty("allocatedBytesPerSecond").GetDouble())}/s)",
-            _ => $"not reached (still active: {gate.GetProperty("activeSignals").GetString()})",
-        };
+                    : "");
+        if (state == "never stabilized")
+            return $"never stabilized (blocked by {Signals(gate.GetProperty("blocking").GetString())}, {Bytes((long)gate.GetProperty("allocatedBytesPerSecond").GetDouble())}/s)";
+        var quiet = gate.TryGetProperty("quietSeconds", out _) ? Num(gate, "quietSeconds") : "1";
+        return Signals(gate.GetProperty("activeSignals").GetString()) is { Length: > 0 } active
+            ? $"not reached: {active} within the last {quiet} s"
+            : $"not reached: the run took {wall} s of wall time, and it opens after {quiet} s with no {watches}";
     }
+
+    /// <summary>Warm-up signal names as the rest of the brief words them; empty for none.</summary>
+    private static string Signals(string? flags) => string.Join(", ", (flags ?? "").Split(", ").Select(s => s switch
+    {
+        "Allocations" => "allocations",
+        "GarbageCollections" => "GC",
+        "JitCompilation" => "JIT",
+        _ => "",
+    }).Where(s => s.Length > 0));
 
     private static string Int(JsonElement element, string name) =>
         element.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64().ToString(CultureInfo.InvariantCulture) : "?";

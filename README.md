@@ -96,7 +96,7 @@ Captured MyGame.DesktopGL to .agenttools/captures/slam-heavy
 Sheet .agenttools/captures/slam-heavy/sheets/f1-f150_c4_n12.png (1286x544), 4 per row: f1 0.017s, f15 0.250s, f28 0.467s, f42 0.700s, f55 0.917s, f69 1.150s, f82 1.367s, f96 1.600s, f109 1.817s, f123 2.050s, f136 2.267s, f150 2.500s
 150 frames, fixed 16.6667 ms step (60 fps): 2.5 s game time, 1.59 s wall, 1280x720
 Notes: Esc - exit; show earthslam, camera front, studio
-Warm-up: memory stable at f129; performance not reached (still active: JitCompilation); run longer to reach it
+Warm-up: memory stable at f129; performance not reached: JIT within the last 1 s; run longer to reach it
 Frame CPU ms (all frames, includes first-use costs): p50 0.48, p95 0.78, p99 1.2, max 1.75
 Allocations after memory stable: game thread 0 B, other threads 0 B
 Growth after memory stable: too short to judge: 0.1 s after the memory gate, needs 5 s; heap 0, private 0, GPU resources 0 (heap counts uncollected garbage)

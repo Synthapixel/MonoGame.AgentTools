@@ -82,8 +82,9 @@ internal static class Report
 
         json.WriteStartObject("warmup");
         var active = analysis.Warmup.ActiveSignals(info.WallSeconds);
-        WriteGate(json, "memory", analysis.Warmup.Memory, info.WallSeconds, active & (WarmupSignal.Allocations | WarmupSignal.GarbageCollections));
-        WriteGate(json, "performance", analysis.Warmup.Performance, info.WallSeconds, active);
+        var quiet = analysis.Warmup.QuietSeconds;
+        WriteGate(json, "memory", analysis.Warmup.Memory, info.WallSeconds, quiet, active & (WarmupSignal.Allocations | WarmupSignal.GarbageCollections));
+        WriteGate(json, "performance", analysis.Warmup.Performance, info.WallSeconds, quiet, active);
         json.WriteEndObject();
 
         json.WriteStartObject("allocations");
@@ -328,7 +329,7 @@ internal static class Report
         json.WriteEndObject();
     }
 
-    private static void WriteGate(Utf8JsonWriter json, string name, WarmupGate gate, double wallSeconds, WarmupSignal active)
+    private static void WriteGate(Utf8JsonWriter json, string name, WarmupGate gate, double wallSeconds, double quietSeconds, WarmupSignal active)
     {
         json.WriteStartObject(name);
         switch (gate.State)
@@ -349,7 +350,9 @@ internal static class Report
             default:
                 json.WriteString("state", "not reached");
                 json.WriteString("activeSignals", active.ToString());
-                json.WriteString("reason", $"measurement ended at {wallSeconds.ToString("0.##", CultureInfo.InvariantCulture)} s wall, before every signal was quiet for 1 s; run longer");
+                Number(json, "quietSeconds", quietSeconds);
+                json.WriteString("reason", string.Create(CultureInfo.InvariantCulture,
+                    $"measurement ended at {wallSeconds:0.##} s wall, before every signal was quiet for {quietSeconds:0.##} s; run longer"));
                 break;
         }
         json.WriteEndObject();

@@ -260,6 +260,38 @@ public class ServerTests
     }
 
     [Fact]
+    public void Brief_says_why_a_short_run_reaches_no_gate()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"agenttools-{Guid.NewGuid():N}.json");
+        try
+        {
+            // 0.6 s with nothing allocated, collected or compiled: shorter than the 1 s the gates need.
+            string Brief(int jitFrame)
+            {
+                var frames = Enumerable.Range(1, 36).Select(i => new FrameSample { Frame = i, FrameMs = 1, WallSeconds = i / 60.0, SimSeconds = i / 60.0, JitMethods = i == jitFrame ? 3 : 0 }).ToArray();
+                var warmup = new WarmupDetector();
+                foreach (var frame in frames)
+                    warmup.Observe(frame);
+                warmup.Finish(0.6);
+                var info = new ReportInfo { Mode = "capture", Game = "Test", Width = 1280, Height = 720, WallSeconds = 0.6, Fps = 60, FrameTimeBasis = "test" };
+                Report.WriteSummary(path, info, FrameAnalysis.Run(frames, warmup));
+                return CaptureBrief.Format(File.ReadAllText(path));
+            }
+
+            var quiet = Brief(jitFrame: 0);
+            Assert.Contains("Warm-up: memory not reached: the run took 0.6 s of wall time, and it opens after 1 s with no allocations or GC; " +
+                "performance not reached: the run took 0.6 s of wall time, and it opens after 1 s with no allocations, GC or JIT; run longer to reach it\n", quiet, StringComparison.Ordinal);
+            Assert.Contains("Allocations over the whole run (no memory gate): game thread 0 B, other threads 0 B\n", quiet, StringComparison.Ordinal);
+            Assert.Contains("performance not reached: JIT within the last 1 s;", Brief(jitFrame: 30), StringComparison.Ordinal);
+            Assert.DoesNotContain("None", quiet, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Brief_reads_every_check_from_a_real_summary()
     {
         var path = Path.Combine(Path.GetTempPath(), $"agenttools-{Guid.NewGuid():N}.json");
