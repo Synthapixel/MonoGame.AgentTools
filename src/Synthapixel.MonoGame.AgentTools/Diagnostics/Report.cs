@@ -76,14 +76,15 @@ internal static class Report
 
         json.WriteStartObject("frameTimeMs");
         json.WriteString("basis", info.FrameTimeBasis);
-        json.WriteString("window", analysis.MeasuredAfterWarmup ? "after performance warm-up" : "all frames (warm-up not reached; includes first-use costs)");
+        json.WriteString("window", analysis.MeasuredAfterWarmup ? "after performance warm-up" : "all frames (performance not yet stable; includes first-use costs)");
         WriteDistribution(json, analysis.FrameTime);
         json.WriteEndObject();
 
         json.WriteStartObject("warmup");
         var active = analysis.Warmup.ActiveSignals(info.WallSeconds);
-        WriteGate(json, "memory", analysis.Warmup.Memory, info.WallSeconds, active & (WarmupSignal.Allocations | WarmupSignal.GarbageCollections));
-        WriteGate(json, "performance", analysis.Warmup.Performance, info.WallSeconds, active);
+        var quiet = analysis.Warmup.QuietSeconds;
+        WriteGate(json, "memory", analysis.Warmup.Memory, info.WallSeconds, quiet, active & (WarmupSignal.Allocations | WarmupSignal.GarbageCollections));
+        WriteGate(json, "performance", analysis.Warmup.Performance, info.WallSeconds, quiet, active);
         json.WriteEndObject();
 
         json.WriteStartObject("allocations");
@@ -291,7 +292,7 @@ internal static class Report
         var resources = last.GraphicsResources >= 0 ? last.GraphicsResources - first.GraphicsResources : 0;
         var privateBytes = last.PrivateBytes - first.PrivateBytes;
         var verdict =
-            !stable ? "not judged: memory gate not reached (see allocations)"
+            !stable ? "not judged: memory not yet stable (see allocations)"
             : seconds < MinGrowthSeconds ? string.Create(CultureInfo.InvariantCulture, $"too short to judge: {seconds:0.#} s after the memory gate, needs {MinGrowthSeconds} s")
             : resources > 0 ? $"GPU resources not released: +{resources}"
             : seconds < PrivateGrowthSeconds ? string.Create(CultureInfo.InvariantCulture, $"steady: no GPU resources leaked (private bytes are judged from {PrivateGrowthSeconds} s)")
@@ -299,7 +300,7 @@ internal static class Report
             : "steady";
 
         json.WriteStartObject("growth");
-        json.WriteString("window", stable ? "from the memory gate to the end" : "whole run (memory gate not reached)");
+        json.WriteString("window", stable ? "from the memory gate to the end" : "whole run (memory not yet stable)");
         json.WriteString("verdict", verdict);
         json.WriteString("heapNote", "heap includes garbage not yet collected, so it rises with any allocation until a GC; judge retained memory by GPU resources, private bytes and allocations after the memory gate");
         json.WriteNumber("fromFrame", first.Frame);
@@ -328,7 +329,7 @@ internal static class Report
         json.WriteEndObject();
     }
 
-    private static void WriteGate(Utf8JsonWriter json, string name, WarmupGate gate, double wallSeconds, WarmupSignal active)
+    private static void WriteGate(Utf8JsonWriter json, string name, WarmupGate gate, double wallSeconds, double quietSeconds, WarmupSignal active)
     {
         json.WriteStartObject(name);
         switch (gate.State)
@@ -349,7 +350,9 @@ internal static class Report
             default:
                 json.WriteString("state", "not reached");
                 json.WriteString("activeSignals", active.ToString());
-                json.WriteString("reason", $"measurement ended at {wallSeconds.ToString("0.##", CultureInfo.InvariantCulture)} s wall, before every signal was quiet for 1 s; run longer");
+                Number(json, "quietSeconds", quietSeconds);
+                json.WriteString("reason", string.Create(CultureInfo.InvariantCulture,
+                    $"measurement ended at {wallSeconds:0.##} s wall, before every signal was quiet for {quietSeconds:0.##} s; run longer"));
                 break;
         }
         json.WriteEndObject();

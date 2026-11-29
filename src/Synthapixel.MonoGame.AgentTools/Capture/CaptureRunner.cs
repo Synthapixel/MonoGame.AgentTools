@@ -122,7 +122,9 @@ internal static class CaptureRunner
         var warmup = new WarmupDetector();
         using var resources = new ResourceCounters(device);
         using var jit = options.JitNames ? new JitAttribution() : null;
-        var savedFrames = 0;
+        int savedFrames = 0, sheetTiles = 0, cancelledExits = 0;
+        int? exitFrame = null;
+        var exitInUpdate = false;
 
         // XNA and MonoGame run one Update with a zero GameTime before the first frame.
         var time = new GameTime();
@@ -131,7 +133,7 @@ internal static class CaptureRunner
         var previous = RuntimeCounters.Read();
         var loopStart = wall.Elapsed;
         long previousStart = 0, captureWork = 0;
-        for (int frame = 1; frame <= frameCount; ++frame)
+        for (int frame = 1; frame <= frameCount && exitFrame is null; ++frame)
         {
             // Real timing: the wall time since the previous frame started, less the capture's own work.
             var frameStart = Stopwatch.GetTimestamp();
@@ -150,7 +152,10 @@ internal static class CaptureRunner
             FrameworkDispatcher.Update();
             hooks.Update(time);
             var t1 = Stopwatch.GetTimestamp();
-            if (hooks.BeginDraw())
+            // As Game.Tick: Exit() in Update skips this frame's Draw, and BeginDraw can skip it too.
+            var exitRequested = hooks.ExitRequested;
+            var drawn = !exitRequested && hooks.BeginDraw();
+            if (drawn)
                 hooks.Draw(time);
             var t2 = Stopwatch.GetTimestamp();
             var after = RuntimeCounters.Read();
@@ -178,8 +183,8 @@ internal static class CaptureRunner
             samples[frame - 1] = sample;
             warmup.Observe(sample);
 
-            var sheetTile = Array.IndexOf(sheetFrames, frame);
-            var save = framePaths[frame] is not null;
+            var sheetTile = drawn ? Array.IndexOf(sheetFrames, frame) : -1;
+            var save = drawn && framePaths[frame] is not null;
             if (save || sheetTile >= 0)
             {
                 var workStart = Stopwatch.GetTimestamp();
@@ -191,11 +196,28 @@ internal static class CaptureRunner
                     ++savedFrames;
                 }
                 if (sheetTile >= 0)
+                {
                     sheet.Add(sheetTile, pixels, width);
+                    sheetTiles = sheetTile + 1;
+                }
                 samples[frame - 1].CaptureAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - captureStart;
                 captureWork = Stopwatch.GetElapsedTime(workStart).Ticks;
             }
-            hooks.EndDraw();
+            if (drawn)
+                hooks.EndDraw();
+            // The run ends here, as Game.Run would, unless an Exiting handler cancels it.
+            if (exitRequested || hooks.ExitRequested)
+            {
+                if (hooks.Exit())
+                {
+                    exitFrame = frame;
+                    exitInUpdate = exitRequested;
+                }
+                else
+                {
+                    ++cancelledExits;
+                }
+            }
             // A profile paces to the step as vsync would, so frame times include the waits a player's do.
             // Real timing does too, so the times measured are the game's own frame-to-frame variation and
             // the run covers the game time it was asked for.
@@ -204,7 +226,15 @@ internal static class CaptureRunner
         }
         warmup.Finish(wall.Elapsed.TotalSeconds);
 
-        sheet.Save(Path.Combine(outDir, "sheet.png"));
+        var planned = frameCount;
+        if (exitFrame is int ran)
+        {
+            frameCount = ran;
+            samples = samples[..ran];
+            metricValues = metricValues[..(ran * metrics.Count)];
+            sheetFrames = sheetFrames[..sheetTiles];
+        }
+        sheet.Save(Path.Combine(outDir, "sheet.png"), sheetFrames.Length);
         var analysis = FrameAnalysis.Run(samples, warmup);
         if (jit is not null)
         {
@@ -215,6 +245,16 @@ internal static class CaptureRunner
         if (reader.FallbackReason is { } fallback)
             notes.Add($"Frame readback allocates ({fallback}).");
         var sections = new Dictionary<string, object> { ["timing"] = TimingSection(clock, outDir, timingPath) };
+        if (exitFrame is int exited)
+            sections["exit"] = new Dictionary<string, object>
+            {
+                ["frame"] = exited,
+                ["during"] = exitInUpdate ? "update" : "draw",
+                ["plannedFrames"] = planned,
+            };
+        if (cancelledExits > 0)
+            notes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"The game called Exit() {cancelledExits} time{(cancelledExits == 1 ? "" : "s")} and an Exiting handler cancelled it; a frame whose Update called it wasn't drawn."));
         if (hud is not null)
         {
             var area = hud.HudBounds;

@@ -9,7 +9,8 @@ MyGame --agenttools-capture out/run1 --agenttools-duration 2s
 
 The game initializes without entering MonoGame's run loop, so its window is never shown. Then its real
 `Update` and `Draw` run at a fixed step (your game's `TargetElapsedTime`), each frame is read back from
-the backbuffer before it's presented, and the game exits.
+the backbuffer before it's presented, and the game exits. If your game calls `Exit()`, the run ends on
+that frame, as it does in play, and `summary.json`'s `exit` says where.
 
 A profile is the same run paced to the step in real time, as your frames are when you play, with no
 frames saved, so its frame times and allocations are the game's own. It runs 8 s by default, since the

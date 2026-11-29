@@ -23,6 +23,12 @@ internal static class CaptureBrief
         var size = root.TryGetProperty("backbuffer", out var b) ? $", {b.GetProperty("width").GetInt32()}x{b.GetProperty("height").GetInt32()}" : "";
         var paced = root.TryGetProperty("mode", out var mode) && mode.GetString() == "profile" ? "paced in real time, " : "";
         Line($"{Int(root, "frames")} frames, {paced}{Timing(root)}: {Num(root, "simSeconds")} s game time, {Num(root, "wallSeconds")} s wall{size}");
+        if (root.TryGetProperty("exit", out var exit))
+        {
+            var frame = exit.GetProperty("frame").GetInt32();
+            var update = exit.GetProperty("during").GetString() == "update";
+            Line($"Exit: the game called Exit() in f{frame}'s {(update ? "Update" : "Draw")}, so the run ended there, as the game does{(update ? $" (f{frame} isn't drawn)" : "")}; {Int(exit, "plannedFrames")} frames were planned");
+        }
         if (root.TryGetProperty("input", out var input))
         {
             var events = input.GetProperty("events").GetInt32();
@@ -36,8 +42,10 @@ internal static class CaptureBrief
         if (root.TryGetProperty("warmup", out var warmup))
         {
             memoryFrame = warmup.GetProperty("memory") is { } m && m.GetProperty("state").GetString() == "stable" ? m.GetProperty("frame").GetInt32() : null;
-            var gates = $"memory {Gate(warmup.GetProperty("memory"))}; performance {Gate(warmup.GetProperty("performance"))}";
-            Line($"Warm-up: {gates}{(gates.Contains("not reached", StringComparison.Ordinal) ? "; run longer to reach it" : "")}");
+            var wall = Num(root, "wallSeconds");
+            var gates = $"memory {Gate(warmup.GetProperty("memory"), "allocations or GC", wall)}; " +
+                $"performance {Gate(warmup.GetProperty("performance"), "allocations, GC or JIT", wall)}";
+            Line($"Warm-up: {gates}{(gates.Contains("not yet stable", StringComparison.Ordinal) ? "; run longer for numbers after warm-up" : "")}");
         }
 
         if (root.TryGetProperty("frameTimeMs", out var time))
@@ -57,7 +65,8 @@ internal static class CaptureBrief
             else
             {
                 var frames = alloc.GetProperty("framesAllocating").GetInt32();
-                Line($"Allocations over the whole run (no memory gate): game thread {Bytes(alloc.GetProperty("gameThreadBytes").GetInt64())} in {frames} frame{(frames == 1 ? "" : "s")}, other threads {Bytes(alloc.GetProperty("otherThreadsBytes").GetInt64())}{capture}");
+                var inFrames = frames > 0 ? $" in {frames} frame{(frames == 1 ? "" : "s")}" : "";
+                Line($"Allocations over the whole run (no memory gate): game thread {Bytes(alloc.GetProperty("gameThreadBytes").GetInt64())}{inFrames}, other threads {Bytes(alloc.GetProperty("otherThreadsBytes").GetInt64())}{capture}");
             }
         }
 
@@ -135,19 +144,31 @@ internal static class CaptureBrief
         };
     }
 
-    private static string Gate(JsonElement gate)
+    /// <summary>A gate's state; <paramref name="watches"/> names its signals, for a run too short for any to be seen.</summary>
+    private static string Gate(JsonElement gate, string watches, string wall)
     {
         var state = gate.GetProperty("state").GetString();
-        return state switch
-        {
-            "stable" => string.Create(CultureInfo.InvariantCulture, $"stable at f{gate.GetProperty("frame").GetInt32()}")
+        if (state == "stable")
+            return string.Create(CultureInfo.InvariantCulture, $"stable at f{gate.GetProperty("frame").GetInt32()}")
                 + (gate.GetProperty("disturbancesAfterStable").GetInt32() is var d and > 0
                     ? string.Create(CultureInfo.InvariantCulture, $", then disturbed {d} times from f{gate.GetProperty("firstDisturbanceFrame").GetInt32()}")
-                    : ""),
-            "never stabilized" => $"never stabilized (blocked by {gate.GetProperty("blocking").GetString()}, {Bytes((long)gate.GetProperty("allocatedBytesPerSecond").GetDouble())}/s)",
-            _ => $"not reached (still active: {gate.GetProperty("activeSignals").GetString()})",
-        };
+                    : "");
+        if (state == "never stabilized")
+            return $"never stabilized (blocked by {Signals(gate.GetProperty("blocking").GetString())}, {Bytes((long)gate.GetProperty("allocatedBytesPerSecond").GetDouble())}/s)";
+        var quiet = gate.TryGetProperty("quietSeconds", out _) ? Num(gate, "quietSeconds") : "1";
+        return Signals(gate.GetProperty("activeSignals").GetString()) is { Length: > 0 } active
+            ? $"not yet stable: {active} within the last {quiet} s"
+            : $"not yet stable: needs {quiet} s of wall time with no {watches}, and the run took {wall} s";
     }
+
+    /// <summary>Warm-up signal names as the rest of the brief words them; empty for none.</summary>
+    private static string Signals(string? flags) => string.Join(", ", (flags ?? "").Split(", ").Select(s => s switch
+    {
+        "Allocations" => "allocations",
+        "GarbageCollections" => "GC",
+        "JitCompilation" => "JIT",
+        _ => "",
+    }).Where(s => s.Length > 0));
 
     private static string Int(JsonElement element, string name) =>
         element.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64().ToString(CultureInfo.InvariantCulture) : "?";

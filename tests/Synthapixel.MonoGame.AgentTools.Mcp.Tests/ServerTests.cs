@@ -229,6 +229,14 @@ public class ServerTests
             var unchanged = ((144 + 2 + 30 * 4) * image.Width + 2 * (256 + 2) + 40 * 4) * 3;
             Assert.Equal(40 / 3, image.Pixels[unchanged]);                                   // dimmed B elsewhere
 
+            // Fewer saved frames than tiles asked for: the file is named by the tiles drawn, and the caption says so.
+            Assert.Contains("/vs-before_f1-f3_n3.png", sheet.Caption, StringComparison.Ordinal);
+            Assert.Contains("Only 3 saved frames in range, so 3 tiles, not 6.", sheet.Caption, StringComparison.Ordinal);
+            var single = SheetTools.Make(workspace, after, new SheetOptions());
+            Assert.Contains("/sheets/f1-f4_c4_n4.png", single.Caption, StringComparison.Ordinal);
+            Assert.Contains("Only 4 saved frames in range, so 4 tiles, not 12.", single.Caption, StringComparison.Ordinal);
+            Assert.DoesNotContain("Only", SheetTools.Make(workspace, after, new SheetOptions { Count = 4 }).Caption, StringComparison.Ordinal);
+
             Assert.Throws<ToolException>(() => SheetTools.Make(workspace, after, new SheetOptions { Baseline = "missing" }));
             Assert.Throws<ToolException>(() => SheetTools.Make(workspace, after, new SheetOptions { Baseline = "before", Count = 13 }));
 
@@ -252,6 +260,38 @@ public class ServerTests
     }
 
     [Fact]
+    public void Brief_says_why_a_short_run_reaches_no_gate()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"agenttools-{Guid.NewGuid():N}.json");
+        try
+        {
+            // 0.6 s with nothing allocated, collected or compiled: shorter than the 1 s the gates need.
+            string Brief(int jitFrame)
+            {
+                var frames = Enumerable.Range(1, 36).Select(i => new FrameSample { Frame = i, FrameMs = 1, WallSeconds = i / 60.0, SimSeconds = i / 60.0, JitMethods = i == jitFrame ? 3 : 0 }).ToArray();
+                var warmup = new WarmupDetector();
+                foreach (var frame in frames)
+                    warmup.Observe(frame);
+                warmup.Finish(0.6);
+                var info = new ReportInfo { Mode = "capture", Game = "Test", Width = 1280, Height = 720, WallSeconds = 0.6, Fps = 60, FrameTimeBasis = "test" };
+                Report.WriteSummary(path, info, FrameAnalysis.Run(frames, warmup));
+                return CaptureBrief.Format(File.ReadAllText(path));
+            }
+
+            var quiet = Brief(jitFrame: 0);
+            Assert.Contains("Warm-up: memory not yet stable: needs 1 s of wall time with no allocations or GC, and the run took 0.6 s; " +
+                "performance not yet stable: needs 1 s of wall time with no allocations, GC or JIT, and the run took 0.6 s; run longer for numbers after warm-up\n", quiet, StringComparison.Ordinal);
+            Assert.Contains("Allocations over the whole run (no memory gate): game thread 0 B, other threads 0 B\n", quiet, StringComparison.Ordinal);
+            Assert.Contains("performance not yet stable: JIT within the last 1 s;", Brief(jitFrame: 30), StringComparison.Ordinal);
+            Assert.DoesNotContain("None", quiet, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Brief_reads_every_check_from_a_real_summary()
     {
         var path = Path.Combine(Path.GetTempPath(), $"agenttools-{Guid.NewGuid():N}.json");
@@ -265,12 +305,14 @@ public class ServerTests
                 Mode = "capture", Game = "Test", Width = 1280, Height = 720, WallSeconds = 2, Fps = 60, FrameTimeBasis = "test",
                 Notes = ["Esc - exit\nshow frostnova"],
                 CustomMetricNames = ["smoke", "core"], CustomMetricValues = [.. frames.SelectMany(f => new[] { f.Frame, double.NaN })],
+                Sections = new Dictionary<string, object> { ["exit"] = new Dictionary<string, object> { ["frame"] = 120, ["during"] = "update", ["plannedFrames"] = 300 } },
             };
             Report.WriteSummary(path, info, FrameAnalysis.Run(frames, new WarmupDetector()));
 
             var brief = CaptureBrief.Format(File.ReadAllText(path));
 
             Assert.Contains("120 frames, 60 fps: 2 s game time, 2 s wall, 1280x720\n", brief, StringComparison.Ordinal);
+            Assert.Contains("Exit: the game called Exit() in f120's Update, so the run ended there, as the game does (f120 isn't drawn); 300 frames were planned\n", brief, StringComparison.Ordinal);
             Assert.Contains("Notes: Esc - exit; show frostnova\n", brief, StringComparison.Ordinal);
             Assert.Contains("Hitches (> 3 ms): 5, largest f41 14 ms: ", brief, StringComparison.Ordinal);
             Assert.Contains("; and 2 more\n", brief, StringComparison.Ordinal);
