@@ -158,7 +158,7 @@ internal static class CaptureBrief
         var quiet = gate.TryGetProperty("quietSeconds", out _) ? Num(gate, "quietSeconds") : "1";
         return Signals(gate.GetProperty("activeSignals").GetString()) is { Length: > 0 } active
             ? $"not reached: {active} within the last {quiet} s"
-            : $"not reached: the run took {wall} s of wall time, and it opens after {quiet} s with no {watches}";
+            : $"not reached: needs {quiet} s of wall time with no {watches}, and the run took {wall} s";
     }
 
     /// <summary>Warm-up signal names as the rest of the brief words them; empty for none.</summary>
