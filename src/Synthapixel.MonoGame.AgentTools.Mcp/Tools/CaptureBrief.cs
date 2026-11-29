@@ -45,7 +45,7 @@ internal static class CaptureBrief
             var wall = Num(root, "wallSeconds");
             var gates = $"memory {Gate(warmup.GetProperty("memory"), "allocations or GC", wall)}; " +
                 $"performance {Gate(warmup.GetProperty("performance"), "allocations, GC or JIT", wall)}";
-            Line($"Warm-up: {gates}{(gates.Contains("not reached", StringComparison.Ordinal) ? "; run longer to reach it" : "")}");
+            Line($"Warm-up: {gates}{(gates.Contains("not yet stable", StringComparison.Ordinal) ? "; run longer for numbers after warm-up" : "")}");
         }
 
         if (root.TryGetProperty("frameTimeMs", out var time))
@@ -157,8 +157,8 @@ internal static class CaptureBrief
             return $"never stabilized (blocked by {Signals(gate.GetProperty("blocking").GetString())}, {Bytes((long)gate.GetProperty("allocatedBytesPerSecond").GetDouble())}/s)";
         var quiet = gate.TryGetProperty("quietSeconds", out _) ? Num(gate, "quietSeconds") : "1";
         return Signals(gate.GetProperty("activeSignals").GetString()) is { Length: > 0 } active
-            ? $"not reached: {active} within the last {quiet} s"
-            : $"not reached: needs {quiet} s of wall time with no {watches}, and the run took {wall} s";
+            ? $"not yet stable: {active} within the last {quiet} s"
+            : $"not yet stable: needs {quiet} s of wall time with no {watches}, and the run took {wall} s";
     }
 
     /// <summary>Warm-up signal names as the rest of the brief words them; empty for none.</summary>

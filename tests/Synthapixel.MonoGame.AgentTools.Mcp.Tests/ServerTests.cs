@@ -279,10 +279,10 @@ public class ServerTests
             }
 
             var quiet = Brief(jitFrame: 0);
-            Assert.Contains("Warm-up: memory not reached: needs 1 s of wall time with no allocations or GC, and the run took 0.6 s; " +
-                "performance not reached: needs 1 s of wall time with no allocations, GC or JIT, and the run took 0.6 s; run longer to reach it\n", quiet, StringComparison.Ordinal);
+            Assert.Contains("Warm-up: memory not yet stable: needs 1 s of wall time with no allocations or GC, and the run took 0.6 s; " +
+                "performance not yet stable: needs 1 s of wall time with no allocations, GC or JIT, and the run took 0.6 s; run longer for numbers after warm-up\n", quiet, StringComparison.Ordinal);
             Assert.Contains("Allocations over the whole run (no memory gate): game thread 0 B, other threads 0 B\n", quiet, StringComparison.Ordinal);
-            Assert.Contains("performance not reached: JIT within the last 1 s;", Brief(jitFrame: 30), StringComparison.Ordinal);
+            Assert.Contains("performance not yet stable: JIT within the last 1 s;", Brief(jitFrame: 30), StringComparison.Ordinal);
             Assert.DoesNotContain("None", quiet, StringComparison.Ordinal);
         }
         finally

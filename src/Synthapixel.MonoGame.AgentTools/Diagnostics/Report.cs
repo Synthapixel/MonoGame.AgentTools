@@ -76,7 +76,7 @@ internal static class Report
 
         json.WriteStartObject("frameTimeMs");
         json.WriteString("basis", info.FrameTimeBasis);
-        json.WriteString("window", analysis.MeasuredAfterWarmup ? "after performance warm-up" : "all frames (warm-up not reached; includes first-use costs)");
+        json.WriteString("window", analysis.MeasuredAfterWarmup ? "after performance warm-up" : "all frames (performance not yet stable; includes first-use costs)");
         WriteDistribution(json, analysis.FrameTime);
         json.WriteEndObject();
 
@@ -292,7 +292,7 @@ internal static class Report
         var resources = last.GraphicsResources >= 0 ? last.GraphicsResources - first.GraphicsResources : 0;
         var privateBytes = last.PrivateBytes - first.PrivateBytes;
         var verdict =
-            !stable ? "not judged: memory gate not reached (see allocations)"
+            !stable ? "not judged: memory not yet stable (see allocations)"
             : seconds < MinGrowthSeconds ? string.Create(CultureInfo.InvariantCulture, $"too short to judge: {seconds:0.#} s after the memory gate, needs {MinGrowthSeconds} s")
             : resources > 0 ? $"GPU resources not released: +{resources}"
             : seconds < PrivateGrowthSeconds ? string.Create(CultureInfo.InvariantCulture, $"steady: no GPU resources leaked (private bytes are judged from {PrivateGrowthSeconds} s)")
@@ -300,7 +300,7 @@ internal static class Report
             : "steady";
 
         json.WriteStartObject("growth");
-        json.WriteString("window", stable ? "from the memory gate to the end" : "whole run (memory gate not reached)");
+        json.WriteString("window", stable ? "from the memory gate to the end" : "whole run (memory not yet stable)");
         json.WriteString("verdict", verdict);
         json.WriteString("heapNote", "heap includes garbage not yet collected, so it rises with any allocation until a GC; judge retained memory by GPU resources, private bytes and allocations after the memory gate");
         json.WriteNumber("fromFrame", first.Frame);
