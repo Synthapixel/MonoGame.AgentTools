@@ -54,23 +54,37 @@ public class ReportTests
         }
     }
 
+    /// <summary>
+    /// How private bytes move over a test run: by <c>privateMegabytes</c> on the last frame, steadily, or over
+    /// the first fifth and then held, stepping 4 MB up and down every 10 s as the real counter does.
+    /// </summary>
+    public enum Shape { Step, Rise, RampThenFlat }
+
     [Theory]
-    [InlineData(3.0, 0, 0, "too short to judge: 2 s after the memory gate, needs 5 s")]
-    [InlineData(8.0, 3, 0, "GPU resources not released: +3")]
-    [InlineData(8.0, 0, 20, "steady: no GPU resources leaked (private bytes are judged from 30 s)")]
-    [InlineData(40.0, 0, 4, "steady")]
-    [InlineData(40.0, 0, 20, "native memory growing: private bytes +20 MB")]
-    public void Growth_is_judged_only_over_a_long_enough_window(double seconds, int resourcesCreated, int privateMegabytesAdded, string verdict)
+    [InlineData(3.0, 0, 0, Shape.Step, "too short to judge: 2 s after the memory gate, needs 5 s")]
+    [InlineData(8.0, 3, 0, Shape.Step, "GPU resources not released: +3")]
+    [InlineData(8.0, 0, 20, Shape.Step, "steady: no GPU resources leaked (private bytes are judged from 30 s)")]
+    [InlineData(40.0, 0, 4, Shape.Rise, "steady")]
+    [InlineData(40.0, 0, 4, Shape.Step, "steady")]
+    [InlineData(40.0, 0, 20, Shape.Rise, "native memory growing: private bytes rising +15 MB over the last 30 s (+19.5 MB since the memory gate)")]
+    [InlineData(120.0, 0, 200, Shape.RampThenFlat, "leveled off: private bytes +191.7 MB since the memory gate, then flat over the last 60 s (trend +5.2 MB); memory that stops rising is a load or pool filling up, a leak keeps rising")]
+    public void Growth_is_judged_only_over_a_long_enough_window(double seconds, int resourcesCreated, int privateMegabytes, Shape shape, string verdict)
     {
         var path = Path.Combine(Path.GetTempPath(), $"agenttools-{Guid.NewGuid():N}.json");
         try
         {
             var count = (int)(seconds * 60);
+            long Private(int frame) => 100_000_000 + (long)(privateMegabytes * 1024L * 1024 * shape switch
+            {
+                Shape.Step => frame == count ? 1 : 0,
+                Shape.Rise => frame / (double)count,
+                _ => Math.Min(1, frame / (count / 5.0)),
+            }) + (shape == Shape.RampThenFlat ? (frame / 600 % 3 - 1) * 4L * 1024 * 1024 : 0);
             var frames = Enumerable.Range(1, count).Select(i => new FrameSample
             {
                 Frame = i, FrameMs = 1, WallSeconds = i / 60.0, SimSeconds = i / 60.0,
                 GraphicsResources = 10 + (i == count ? resourcesCreated : 0),
-                PrivateBytes = 100_000_000 + (i == count ? privateMegabytesAdded * 1024L * 1024 : 0),
+                PrivateBytes = Private(i),
             }).ToArray();
             var warmup = new WarmupDetector();
             foreach (var frame in frames)

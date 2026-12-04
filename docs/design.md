@@ -304,9 +304,18 @@ its own; comparing a replay's sheet with the original's shows it.
   points, halved in place when full as a round-robin database is, feeds `summary.json`'s `growth` and
   `memory.csv`, since live frames keep only the last 4,096.
 - **Growth verdicts judge only what means retention**, over windows of 5 s or more after the memory gate:
-  graphics resources rising, and private bytes up more than 8 MB over 30 s or more. Private bytes move in
-  4 MB steps, up and down, for a game with a flat heap and no allocations, matching the GC's 4 MB regions
-  since .NET 7, so shorter windows can't tell a step from a leak. Heap size without a collection includes
+  graphics resources rising, and private bytes rising more than 8 MB over the end of a window of 30 s or
+  more. Private bytes move in 4 MB steps, up and down, for a game with a flat heap and no allocations,
+  matching the GC's 4 MB regions since .NET 7, so shorter windows can't tell a step from a leak.
+- **Private bytes are judged by their trend at the end, not by the change since the gate.** The memory
+  gate opens on the game thread's allocations, so it can open while the scene is still loading up and
+  native memory (a GL driver pooling buffers for more draws) is still rising with it. That rises and
+  levels off; a leak keeps rising. The verdict fits a least-squares line to the last half of the window
+  (at least 30 s), which the 4 MB steps barely move, where a difference of two readings would swing by a
+  step or more. A 5-minute run whose private bytes ramped by 221 MB over 30 s, then held within ±12 MB,
+  fits -2.3 MB and reads "leveled off". This is a judgment: the standard way to pin down native growth
+  is comparing memory snapshots (Unreal's `memreport`, Unity's Memory Profiler compare mode), which a
+  capture can't take without disturbing the frames it measures. Heap size without a collection includes
   garbage, so it isn't judged; forcing a collection mid-run would disturb the frames being measured.
 - **Custom metrics are named numbers read every frame**, the shape of .NET's
   `Meter.CreateObservableGauge` and Godot's `Performance.add_custom_monitor`. Numbers, not text, so a value
