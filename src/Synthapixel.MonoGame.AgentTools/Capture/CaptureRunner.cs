@@ -89,6 +89,10 @@ internal static class CaptureRunner
         var plannedClock = recordedTiming is not null ? FrameClock.FromFile(recordedTiming, step) : FrameClock.Fixed(step);
         var frameCount = FrameCount(options, plannedClock, script, recordedTiming);
         var clock = timingMode == TimingMode.Real ? FrameClock.Real(step, frameCount) : plannedClock;
+        // Real timing: a length in seconds is game time, which frames reach only as fast as the game runs, so
+        // the run ends at the frame nearest it. Pacing keeps frames from running faster than the step, so the
+        // frames planned at the step are the most it can take.
+        long? realEndTicks = timingMode == TimingMode.Real && options.Duration is not { Frames: not null } ? plannedClock.Total(frameCount) : null;
         var playback = script is null ? null : InputPlayback.Create(script, clock);
 
         var notes = new List<string>(setup.Notes);
@@ -123,7 +127,7 @@ internal static class CaptureRunner
         using var resources = new ResourceCounters(device);
         using var jit = options.JitNames ? new JitAttribution() : null;
         int savedFrames = 0, sheetTiles = 0, cancelledExits = 0;
-        int? exitFrame = null;
+        int? exitFrame = null, endFrame = null;
         var exitInUpdate = false;
 
         // XNA and MonoGame run one Update with a zero GameTime before the first frame.
@@ -132,8 +136,8 @@ internal static class CaptureRunner
 
         var previous = RuntimeCounters.Read();
         var loopStart = wall.Elapsed;
-        long previousStart = 0, captureWork = 0;
-        for (int frame = 1; frame <= frameCount && exitFrame is null; ++frame)
+        long previousStart = 0, captureWork = 0, captureWorkTotal = 0;
+        for (int frame = 1; frame <= frameCount && exitFrame is null && endFrame is null; ++frame)
         {
             // Real timing: the wall time since the previous frame started, less the capture's own work.
             var frameStart = Stopwatch.GetTimestamp();
@@ -202,6 +206,7 @@ internal static class CaptureRunner
                 }
                 samples[frame - 1].CaptureAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - captureStart;
                 captureWork = Stopwatch.GetElapsedTime(workStart).Ticks;
+                captureWorkTotal += captureWork;
             }
             if (drawn)
                 hooks.EndDraw();
@@ -219,15 +224,18 @@ internal static class CaptureRunner
                 }
             }
             // A profile paces to the step as vsync would, so frame times include the waits a player's do.
-            // Real timing does too, so the times measured are the game's own frame-to-frame variation and
-            // the run covers the game time it was asked for.
+            // Real timing does too, so the times measured are the game's own frame-to-frame variation. The
+            // capture's own work (readback, saving) is left out of the deadline, as it is out of the measured
+            // times: the game's clock pauses for it, so each frame still gets its step.
             if (profile || clock.Mode == TimingMode.Real)
-                WaitUntil(wall, loopStart + TimeSpan.FromTicks(clock.IsKnown ? clock.Total(frame) : step * frame));
+                WaitUntil(wall, loopStart + TimeSpan.FromTicks(captureWorkTotal + (clock.IsKnown ? clock.Total(frame) : step * frame)));
+            if (realEndTicks is long end && clock.Total(frame) >= end - step / 2)
+                endFrame = frame;
         }
         warmup.Finish(wall.Elapsed.TotalSeconds);
 
         var planned = frameCount;
-        if (exitFrame is int ran)
+        if ((exitFrame ?? endFrame) is int ran)
         {
             frameCount = ran;
             samples = samples[..ran];
@@ -252,6 +260,9 @@ internal static class CaptureRunner
                 ["during"] = exitInUpdate ? "update" : "draw",
                 ["plannedFrames"] = planned,
             };
+        if (exitFrame is null && endFrame < planned)
+            notes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"Under real timing the game ran slower than its {step / (double)TimeSpan.TicksPerMillisecond:0.##} ms step ({clock.Total(frameCount) / (double)TimeSpan.TicksPerMillisecond / frameCount:0.##} ms a frame on average), so {clock.Total(frameCount) / (double)TimeSpan.TicksPerSecond:0.##} s of game time took {frameCount} frames, not the {planned} planned at the step."));
         if (cancelledExits > 0)
             notes.Add(string.Create(CultureInfo.InvariantCulture,
                 $"The game called Exit() {cancelledExits} time{(cancelledExits == 1 ? "" : "s")} and an Exiting handler cancelled it; a frame whose Update called it wasn't drawn."));

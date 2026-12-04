@@ -257,14 +257,23 @@ its own; comparing a replay's sheet with the original's shows it.
   `IsFixedTimeStep = false`, so a variable-step game gets an even step, and bugs that need uneven frame
   times (frame-rate-dependent physics) show only under `real` or a replayed recording. `real` is
   non-deterministic once and reproducible after, through its `capture.timing`. A hidden window isn't synced
-  to a display, so `real` paces frames to the step itself, as vsync would. MonoGame's catch-up updates for
-  a fixed-step game that falls behind aren't emulated.
+  to a display, so `real` paces frames to the step itself, as vsync would. The capture's own work is left
+  out of the pacing as it is out of the measured times, so saving every frame doesn't eat into the game's
+  step. MonoGame's catch-up updates for a fixed-step game that falls behind aren't emulated.
+- **`real` reproduces CPU timing, not GPU timing.** Reading a frame back waits for the GPU to finish
+  drawing it, and that wait is timed as the capture's work, so on frames that are read back (saved, or
+  sheet tiles) the GPU's render time is left out of the game's clock. For a CPU-bound game the times
+  match play; a GPU-bound game's frames advance by about their CPU time. Its frame times come from a
+  profile, which reads nothing back. Timing the readback's GPU wait apart from its copy would let a note
+  flag this; that's not done yet.
 - **`.timing` is binary:** a 16-byte header (`MGAT`, format version, first frame) and each frame's
   `ElapsedGameTime` as a little-endian 32-bit tick count, exact to `GameTime`'s 100 ns tick, so replayed
   totals have no rounding drift. Nobody reads it by hand, and as text it would bury an `.input` file's
   events in numbers. About 0.9 MB an hour at 60 fps, 14 MB uncapped at 1,000 fps.
 - **Length:** `duration` in frames or seconds, else a replayed `.timing` file's length, else 1 s or the
-  last event plus 1 s, to show the reaction to it. Events after the end are counted in the notes.
+  last event plus 1 s, to show the reaction to it. Events after the end are counted in the notes. Seconds
+  are game time: under `real` the run ends at the frame nearest it, so a game slower than its step runs
+  fewer frames than the step would give, and a note says so.
 
 ## Measurements
 

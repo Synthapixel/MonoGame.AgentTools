@@ -16,7 +16,7 @@ game, then iterates autonomously.
   is left out of the output.
 
 ```xml
-<PackageReference Include="Synthapixel.MonoGame.AgentTools" Version="0.2.3" />
+<PackageReference Include="Synthapixel.MonoGame.AgentTools" Version="0.2.4" />
 ```
 
 ```csharp
