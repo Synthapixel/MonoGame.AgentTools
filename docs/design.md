@@ -313,7 +313,7 @@ its own; comparing a replay's sheet with the original's shows it.
   levels off; a leak keeps rising. The verdict fits a least-squares line to the last half of the window
   (at least 30 s), which the 4 MB steps barely move, where a difference of two readings would swing by a
   step or more. A 5-minute run whose private bytes ramped by 221 MB over 30 s, then held within ±12 MB,
-  fits -2.3 MB and reads "leveled off". This is a judgment: the standard way to pin down native growth
+  fits -2.1 MB and reads "leveled off". This is a judgment: the standard way to pin down native growth
   is comparing memory snapshots (Unreal's `memreport`, Unity's Memory Profiler compare mode), which a
   capture can't take without disturbing the frames it measures. Heap size without a collection includes
   garbage, so it isn't judged; forcing a collection mid-run would disturb the frames being measured.
