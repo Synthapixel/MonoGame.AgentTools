@@ -31,9 +31,11 @@ A press needs at least one frame down: a down and up on the same frame is never 
 applied on each frame; the brief says how many events applied.
 
 Timing (`timing`): `fixed` (default, the game's own step; repeatable), `real` (measured frame times,
-paced to the step like vsync, ending when `duration`'s game time is reached, and kept as capture.timing; for frame-rate-dependent bugs in a
-variable-step game), or a capture's name or `.timing` file to replay its frame times exactly. A replayed input's own
-timing comes with it unless `timing` says otherwise.
+paced to the step like vsync, ending when `duration`'s game time is reached, and kept as capture.timing;
+for frame-rate-dependent bugs in a variable-step game), or a capture's name or `.timing` file to replay its
+frame times exactly. A replayed input's own timing comes with it unless `timing` says otherwise. `real`
+reproduces CPU timing only: a saved frame's GPU time counts as the capture's work, so a GPU-bound game's
+frames advance by less than in play; take GPU-bound frame times from profile, which saves no frames.
 
 Sessions: every time the user plays (a Debug build run without capture or profile), the game records
 what it read to `.agenttools/sessions/<Game>-<yyyyMMdd-HHmmss>/`: `session.input`, `session.timing` for a
