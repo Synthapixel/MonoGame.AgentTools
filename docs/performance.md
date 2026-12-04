@@ -50,9 +50,12 @@ problem:
 - **GPU resources** (textures, render targets, buffers and effects not yet disposed) rising means
   something is created repeatedly and never disposed. This is an exact count, so it's judged from 5 s.
 - **Private bytes** (everything the process holds, including native and driver memory) are judged only
-  over 30 s or more, and growth beyond 8 MB counts as native memory growing. The counter moves in 4 MB
-  steps, up and down, as the .NET GC commits and releases memory regions and drivers commit memory, so a
-  short run can't tell a step from a leak. Use a live session for this.
+  over 30 s or more, by their trend over the end of the run: the last half of the window, at least 30 s.
+  A rise beyond 8 MB there counts as native memory growing. Memory that rose after the gate and then held
+  is "leveled off": a scene still filling up, or a driver pooling buffers as the load grows, rises and
+  stops, while a leak keeps rising. The counter moves in 4 MB steps, up and down, as the .NET GC commits
+  and releases memory regions and drivers commit memory, so the trend is a least-squares fit, and a short
+  run can't tell a step from a leak. Use a live session for this.
 - **Heap size** isn't judged: it includes garbage not yet collected, so it rises with any allocation until
   a GC, and those allocations are already counted on their own line.
 
