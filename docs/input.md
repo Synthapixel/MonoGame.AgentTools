@@ -100,8 +100,8 @@ Each frame's game time comes from one of three places:
 A capture never reads the clock under `fixed`, even for a game with `IsFixedTimeStep = false`, so it
 sees perfectly even steps. That's what makes captures repeatable, but it hides bugs that need uneven
 frames, such as physics that depend on frame rate. `real` measures each frame instead, pacing frames
-to the step the way vsync would, so the times are your game's own frame-to-frame variation and the
-capture covers the game time asked for. It keeps them in `capture.timing`, so a run that shows a bug can
+to the step the way vsync would, so the times are your game's own frame-to-frame variation, and it ends
+when the game time asked for is reached (in fewer frames if your game runs slower than its step). It keeps them in `capture.timing`, so a run that shows a bug can
 be replayed frame for frame:
 
 ```

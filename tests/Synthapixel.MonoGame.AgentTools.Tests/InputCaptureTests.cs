@@ -102,6 +102,33 @@ public sealed class InputCaptureTests : IDisposable
         Assert.Equal(real, replay, new FrameComparer());
     }
 
+    [Fact]
+    public void Real_timing_covers_its_game_time_while_saving_every_frame()
+    {
+        SkipWithoutDesktop();
+        Run(Probe, "--variable", "--agenttools-capture", Path.Combine(_folder, "saving"), "--agenttools-timing", "real", "--agenttools-duration", "2s", "--agenttools-save", "all");
+
+        // Saving is the capture's work, not the game's: it once came out of each frame's game time.
+        var summary = Summary("saving");
+        Assert.Equal(120, summary.GetProperty("frames").GetInt32());
+        Assert.InRange(summary.GetProperty("simSeconds").GetDouble(), 1.98, 2.02);
+        Assert.InRange(Metrics("saving").Skip(2).Average(f => f["dt.ms"]), 16, 17.5);
+    }
+
+    [Fact]
+    public void Real_timing_ends_a_slow_game_at_its_game_time()
+    {
+        SkipWithoutDesktop();
+        Capture("slow", "--variable", "--work-ms", "30", "--agenttools-timing", "real", "--agenttools-duration", "2s");
+
+        var summary = Summary("slow");
+        var frames = summary.GetProperty("frames").GetInt32();
+        Assert.InRange(frames, 55, 75);   // about 2 s at 30 ms a frame, not the 120 frames 2 s takes at the step
+        Assert.InRange(summary.GetProperty("simSeconds").GetDouble(), 1.98, 2.05);
+        Assert.Equal(frames, Metrics("slow").Count - 1);
+        Assert.Contains(summary.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Under real timing the game ran slower than its 16.67 ms step", StringComparison.Ordinal));
+    }
+
     private static readonly double Tolerance = 1e-4;
 
     /// <summary>

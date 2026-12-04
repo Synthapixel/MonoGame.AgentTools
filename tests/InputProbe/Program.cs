@@ -4,7 +4,8 @@ using Synthapixel.MonoGame.AgentTools;
 using Synthapixel.MonoGame.AgentTools.Input;
 
 var exitAfter = Array.IndexOf(args, "--exit-after") is var i and >= 0 ? double.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture) : double.PositiveInfinity;
-using var game = new ProbeGame { IsFixedTimeStep = !args.Contains("--variable"), ExitAfterSeconds = exitAfter };
+var workMs = Array.IndexOf(args, "--work-ms") is var w and >= 0 ? double.Parse(args[w + 1], System.Globalization.CultureInfo.InvariantCulture) : 0;
+using var game = new ProbeGame { IsFixedTimeStep = !args.Contains("--variable"), ExitAfterSeconds = exitAfter, WorkMs = workMs };
 // The recorder live sessions use, run inside a capture so a test can check that a recording of scripted
 // input replays identically, and that it allocates nothing per frame. Precompiled as live play does it. A
 // capture exits the process when it's done, so it's flushed then.
@@ -66,10 +67,16 @@ internal sealed class ProbeGame : Game
     /// <summary>Live runs in tests exit on their own after this many seconds.</summary>
     public double ExitAfterSeconds { get; init; } = double.PositiveInfinity;
 
+    /// <summary>CPU time each Update spends, so a test can run a game slower than its step.</summary>
+    public double WorkMs { get; init; }
+
     protected override void Update(GameTime gameTime)
     {
         if (gameTime.TotalGameTime.TotalSeconds > ExitAfterSeconds)
             Exit();
+        var spinUntil = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(WorkMs * System.Diagnostics.Stopwatch.Frequency / 1000);
+        while (System.Diagnostics.Stopwatch.GetTimestamp() < spinUntil)
+            Thread.SpinWait(16);
         Keyboard = Microsoft.Xna.Framework.Input.Keyboard.GetState();
         if (Keyboard.IsKeyDown(Keys.M))
             Microsoft.Xna.Framework.Input.Mouse.SetPosition(100, 50);
