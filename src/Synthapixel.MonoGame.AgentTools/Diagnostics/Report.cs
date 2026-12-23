@@ -41,10 +41,10 @@ internal static class Report
     private const double MinGrowthSeconds = 5;
 
     /// <summary>
-    /// Private bytes are judged only over windows this long, and growth beyond the limit counts as native
-    /// memory growing. A heuristic: the counter moves in 4 MB steps, up and down, as the GC commits and
-    /// releases regions (the basic region size on 64-bit since .NET 7) and drivers commit memory, so a
-    /// short capture can't tell a step from a leak; live sessions can.
+    /// Private bytes are judged only over windows this long, and a rise beyond the limit over the end of
+    /// the run counts as native memory growing. A heuristic: the counter moves in 4 MB steps, up and down,
+    /// as the GC commits and releases regions (the basic region size on 64-bit since .NET 7) and drivers
+    /// commit memory, so a short capture can't tell a step from a leak; live sessions can.
     /// </summary>
     private const double PrivateGrowthSeconds = 30;
     private const long PrivateGrowthLimit = 8 * 1024 * 1024;
@@ -291,12 +291,22 @@ internal static class Report
         var seconds = last.WallSeconds - first.WallSeconds;
         var resources = last.GraphicsResources >= 0 ? last.GraphicsResources - first.GraphicsResources : 0;
         var privateBytes = last.PrivateBytes - first.PrivateBytes;
+        // Private bytes are judged by their trend over the end of the window, not by its two ends: memory
+        // that grows with load (a scene still filling up after the gate, driver buffer pools) rises and then
+        // levels off, while a leak keeps rising. The trend is a least-squares fit, as the 4 MB steps would
+        // swing a difference of two readings.
+        var judged = stable && seconds >= PrivateGrowthSeconds;
+        var tail = judged ? Math.Max(PrivateGrowthSeconds, seconds / 2) : 0;
+        var trend = judged ? PrivateTrend(points, first, last.WallSeconds - tail) : 0;
         var verdict =
             !stable ? "not judged: memory not yet stable (see allocations)"
             : seconds < MinGrowthSeconds ? string.Create(CultureInfo.InvariantCulture, $"too short to judge: {seconds:0.#} s after the memory gate, needs {MinGrowthSeconds} s")
             : resources > 0 ? $"GPU resources not released: +{resources}"
-            : seconds < PrivateGrowthSeconds ? string.Create(CultureInfo.InvariantCulture, $"steady: no GPU resources leaked (private bytes are judged from {PrivateGrowthSeconds} s)")
-            : privateBytes > PrivateGrowthLimit ? string.Create(CultureInfo.InvariantCulture, $"native memory growing: private bytes +{privateBytes / (1024.0 * 1024):0.#} MB")
+            : !judged ? string.Create(CultureInfo.InvariantCulture, $"steady: no GPU resources leaked (private bytes are judged from {PrivateGrowthSeconds} s)")
+            : trend > PrivateGrowthLimit ? string.Create(CultureInfo.InvariantCulture,
+                $"native memory growing: private bytes rising {Megabytes(trend)} MB over the last {tail:0} s ({Megabytes(privateBytes)} MB since the memory gate)")
+            : privateBytes > PrivateGrowthLimit ? string.Create(CultureInfo.InvariantCulture,
+                $"leveled off: private bytes {Megabytes(privateBytes)} MB since the memory gate, then flat over the last {tail:0} s (trend {Megabytes(trend)} MB); memory that stops rising is a load or pool filling up, a leak keeps rising")
             : "steady";
 
         json.WriteStartObject("growth");
@@ -307,9 +317,46 @@ internal static class Report
         Number(json, "seconds", seconds);
         WriteChange(json, "heapBytes", first.HeapBytes, last.HeapBytes);
         WriteChange(json, "privateBytes", first.PrivateBytes, last.PrivateBytes);
+        if (judged)
+        {
+            json.WriteStartObject("privateBytesTrend");
+            Number(json, "seconds", tail);
+            json.WriteNumber("change", (long)Math.Round(trend));
+            json.WriteEndObject();
+        }
         if (last.GraphicsResources >= 0)
             WriteChange(json, "graphicsResources", first.GraphicsResources, last.GraphicsResources);
         json.WriteEndObject();
+    }
+
+    /// <summary>The least-squares change in private bytes over the points from <paramref name="from"/> s on (and not before <paramref name="first"/>).</summary>
+    private static double PrivateTrend(IReadOnlyList<MemoryPoint> points, MemoryPoint first, double from)
+    {
+        double n = 0, sumT = 0, sumP = 0, sumTT = 0, sumTP = 0, start = double.NaN, end = 0;
+        foreach (var p in points)
+        {
+            if (p.Frame < first.Frame || p.WallSeconds < from)
+                continue;
+            if (double.IsNaN(start))
+                start = p.WallSeconds;
+            end = p.WallSeconds;
+            // Relative to the first point, so the sums stay well inside double precision.
+            var t = p.WallSeconds - start;
+            var b = (double)(p.PrivateBytes - first.PrivateBytes);
+            n++;
+            sumT += t;
+            sumP += b;
+            sumTT += t * t;
+            sumTP += t * b;
+        }
+        var variance = n * sumTT - sumT * sumT;
+        return n < 2 || variance <= 0 ? 0 : (n * sumTP - sumT * sumP) / variance * (end - start);
+    }
+
+    private static string Megabytes(double bytes)
+    {
+        var size = (Math.Abs(bytes) / (1024.0 * 1024)).ToString("0.#", CultureInfo.InvariantCulture);
+        return size == "0" ? size : (bytes > 0 ? "+" : "-") + size;
     }
 
     public static void WriteMemoryCsv(string path, IReadOnlyList<MemoryPoint> points)

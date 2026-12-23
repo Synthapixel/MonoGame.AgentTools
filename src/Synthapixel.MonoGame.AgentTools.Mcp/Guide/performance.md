@@ -40,9 +40,11 @@ it's on the same heap.
 problem. It's only judged over 5 s or more after the gate, so use the settings above; shorter windows
 say "too short to judge". `graphicsResources` (textures, render targets, buffers and effects not yet
 disposed) rising usually means one created per frame and never disposed. `privateBytes` (everything the
-process holds, including native and driver memory) is judged only over 30 s or more, where growth beyond
-8 MB means native memory growing: it moves in 4 MB steps, up and down, as the GC commits and releases
-regions, so a short run can't tell a step from a leak. `heapBytes` isn't judged: it includes garbage not yet collected, so it rises with any
+process holds, including native and driver memory) is judged only over 30 s or more, by its trend over the
+last half of the window (`privateBytesTrend`, at least 30 s): a rise beyond 8 MB there means native memory
+growing. "Leveled off" means it rose after the gate and then held, as a scene still filling up or a driver
+pool growing with load does; a leak keeps rising. It moves in 4 MB steps, up and down, as the GC commits
+and releases regions, so a short run can't tell a step from a leak. `heapBytes` isn't judged: it includes garbage not yet collected, so it rises with any
 allocation until a GC, and those allocations are already counted above. Every live session's
 `summary.json` and `memory.csv` in .agenttools/sessions record memory once a second for the whole
 session, for slower growth.
