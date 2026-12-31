@@ -31,7 +31,7 @@ internal sealed class GameTools(Workspace workspace)
     private const string SoundDescription = "Play the game's sound on this machine's speakers. Off by default: MonoGame's audio plays to a silent device, so SoundEffect and MediaPlayer behave as usual but nobody hears the run. Other audio libraries (FMOD, say) aren't silenced.";
     private const string JitNamesDescription = "Name the methods JIT-compiled during each hitch. Off by default: naming them allocates about 1 MB a run on another thread and slows the frames that compile.";
     private const string GameArgsDescription = "Extra arguments for the game itself, such as its own scenario or camera flags.";
-    private const string NameDescription = "Output folder name under .agenttools/captures; a run of the same name is replaced. Named runs are kept until deleted, for comparing before and after a change. Unnamed ones ('<project>-<timestamp>') are pruned to the 10 most recent of each tool.";
+    private const string NameDescription = "Leave out unless the run must be kept for good. Unnamed runs are saved as '<project>-<timestamp>', which the result names and every tool takes (as sheet.baseline, say); the 10 most recently used of each tool are kept (fewer when they're over 4 GB), so a baseline you keep comparing with stays. A named run is kept until deleted (delete_captures), and replaces one of the same name.";
     private const string DetailDescription = "'brief' (default): one plain-text line per check, enough to judge the run. 'full': summary.json as written, with every field, hitch causes and JIT method names. Both are saved in the run's folder either way.";
     private const string ConfigurationDescription = "Build configuration. Default Debug, where the tools are on; another configuration needs <AgentToolsEnabled>true</AgentToolsEnabled> in the game's project.";
     private const string FrameworkDescription = "Target framework to build and run, such as 'net8.0', for a game that targets several. Default: the first in its TargetFrameworks.";
@@ -64,7 +64,7 @@ internal sealed class GameTools(Workspace workspace)
         frames, labeled with frame number and game time: 12 frames across the run by default, or the time range,
         count and crop given in sheet, or a frame-by-frame comparison with a baseline capture (sheet.baseline).
         Frames run back to back, so take performance numbers from profile instead. Output is saved under
-        .agenttools/captures/<name>; contact_sheet and gif make more from it without re-running.
+        .agenttools/captures; contact_sheet and gif make more from it without re-running.
         """)]
     public Task<CallToolResult> Capture(
         [Description(ProjectDescription)] string? project = null,
@@ -99,7 +99,7 @@ internal sealed class GameTools(Workspace workspace)
         capture, so a moment the user played or a scripted scene can be profiled exactly. Returns the brief reading of
         summary.json (frame-time percentiles after warm-up, allocations, GC, memory growth, hitches with their likely
         cause; detail 'full' for the JSON) and the game's own 12-frame sheet, to confirm what ran. Runs 8 s by
-        default: shorter runs can end before the warm-up gates open. Output is saved under .agenttools/captures/<name>.
+        default: shorter runs can end before the warm-up gates open. Output is saved under .agenttools/captures.
         """)]
     public Task<CallToolResult> Profile(
         [Description(ProjectDescription)] string? project = null,
@@ -122,6 +122,20 @@ internal sealed class GameTools(Workspace workspace)
         CancellationToken cancellationToken = default) =>
         RunAsync(RunKind.Profile, project, duration, fps, input, timing, size, save: null, jitNames, hud, sound, gameArgs, sheet: null, name, detail,
             configuration, framework, timeoutSeconds, progress, cancellationToken);
+
+    [McpServerTool(Name = "delete_captures", Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description("""
+        Deletes captures and profiles from .agenttools/captures by name, for good: named ones you made and no longer
+        need. Unnamed ones are pruned on their own. Ask the user before deleting any you didn't make. Deletes nothing if
+        a name isn't a capture there or a run in progress is using it.
+        """)]
+    public string DeleteCaptures([Description("Names of the captures to delete, each written out; no patterns or paths.")] string[] names)
+    {
+        if (names.Length == 0)
+            throw new ToolException("names is empty; name the captures to delete.");
+        var freed = workspace.DeleteCaptures(names);
+        return $"Deleted {string.Join(", ", names.Distinct())} ({Workspace.FormatSize(freed)}).";
+    }
 
     private async Task<CallToolResult> RunAsync(RunKind kind, string? project, string? duration, int? fps, string? input, string? timing,
         string? size, string? save, bool jitNames, bool hud, bool sound, string[]? gameArgs, SheetOptions? sheet, string? name, string detail,
@@ -154,6 +168,7 @@ internal sealed class GameTools(Workspace workspace)
         var held = replay.Hold(folder);
         var output = workspace.PrepareCapture(name, automaticName ? kind.Entry : null, baseline is null ? replay.Sources : replay.Sources.Append(baseline));
         ReplayInputs.Restore(held);
+        using var inUse = workspace.Use([output, .. replay.Sources, .. baseline is null ? Array.Empty<string>() : [baseline]]);
         var arguments = new List<string> { CommandLine.Prefix + kind.Entry, output };
         void Option(string parameter, object? value)
         {
@@ -201,6 +216,8 @@ internal sealed class GameTools(Workspace workspace)
             text.Append("\nsummary.json:\n").Append(summary);
         else
             text.Append(CaptureBrief.Format(summary)).Append("summary.json and frames.csv (every frame) are in the run's folder; detail 'full' returns the summary.\n");
+        if (workspace.KeptNote() is { } kept)
+            text.Append(full ? "\n" : "").Append(kept).Append('\n');
         return new CallToolResult { Content = [new TextContentBlock { Text = text.ToString() }, image] };
     }
 
