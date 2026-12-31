@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Synthapixel.MonoGame.AgentTools.Diagnostics;
 
 namespace Synthapixel.MonoGame.AgentTools.Input;
 
@@ -22,7 +23,7 @@ internal static class InputText
             return null;
         try
         {
-            return JsonSerializer.Deserialize<string>(quoted);
+            return JsonSerializer.Deserialize(quoted, JsonTypes.Default.String);
         }
         catch (JsonException)
         {

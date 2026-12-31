@@ -7,6 +7,8 @@
     <TargetFrameworks>net8.0;net11.0</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <AgentToolsEnabled>true</AgentToolsEnabled>
+    <!-- As in a game with PublishTrimmed or PublishAot, which set this in every build: the tools must work without it. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
 
   <ItemGroup>

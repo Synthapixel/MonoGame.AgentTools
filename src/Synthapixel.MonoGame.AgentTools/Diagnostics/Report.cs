@@ -198,7 +198,7 @@ internal static class Report
         foreach (var (key, value) in info.Sections)
         {
             json.WritePropertyName(key);
-            JsonSerializer.Serialize(json, value, value.GetType());
+            JsonSerializer.Serialize(json, value, value.GetType(), JsonTypes.Default);
         }
 
         if (info.Files.Count > 0)
@@ -207,7 +207,7 @@ internal static class Report
             foreach (var (key, value) in info.Files)
             {
                 json.WritePropertyName(key);
-                JsonSerializer.Serialize(json, value, value.GetType());
+                JsonSerializer.Serialize(json, value, value.GetType(), JsonTypes.Default);
             }
             json.WriteEndObject();
         }

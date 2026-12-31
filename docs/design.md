@@ -91,6 +91,12 @@ arguments and lambdas included, and the targets drop the assembly from the build
 Verified on a packed package: Release has no DLL in either output, no `deps.json` entry and no assembly
 reference in the compiled game.
 
+A game that sets `PublishTrimmed` or `PublishAot` has reflection-based JSON turned off in its Debug builds
+too, not only when published, so the library reads and writes JSON through System.Text.Json's source
+generator (`JsonTypes`), Microsoft's recommendation for libraries. The end-to-end test game runs with
+reflection-based JSON off. A trimmed build itself can't be captured: the tools reach MonoGame's private
+members by name, which trimming removes unless the game keeps all of `MonoGame.Framework`.
+
 This shapes the API:
 - No entry point returns a value.
 - A game never implements an AgentTools interface, which would keep the reference alive in Release.
