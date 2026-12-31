@@ -23,8 +23,12 @@ compiled in each hitch; it allocates on another thread and slows those frames, s
 growth, render, hitches, custom metrics), enough to judge a run; `full` returns summary.json itself, with
 hitch causes and JIT method names. Both files are in the capture folder either way.
 
-Output in `.agenttools/captures/<name>/` (the folder has its own .gitignore). Unnamed captures are
-pruned to the 10 most recent (profiles separately); give a capture a `name` to keep it, such as a baseline.
+Output in `.agenttools/captures/<name>/` (the folder has its own .gitignore). Leave `name` out: the result
+gives the folder's name, `<project>-<timestamp>`, which works as `baseline`, `capture` or `input`. The 10
+most recently used are kept (profiles separately; fewer if they're over 4 GB, but always the last 3), and using
+one as a baseline or making a sheet from it counts. Name a capture only to keep it for good, or rename its folder
+later. When a named one is no longer needed, delete it with delete_captures; ask the user before deleting
+any you didn't make.
 - `summary.json`: frame-time percentiles, warm-up gates, allocations, GC, JIT, `GraphicsDevice.Metrics`,
   hitches with their likely cause (the 10 largest, plus a count of all), custom metric ranges, notes.
 - `frames.csv`: one row per frame with the same measurements; custom metrics are `custom.<name>` columns.

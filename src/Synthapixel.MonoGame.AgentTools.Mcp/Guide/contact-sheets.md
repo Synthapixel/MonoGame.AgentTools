@@ -13,8 +13,9 @@ smaller than a tile are enlarged by a whole factor so pixels stay crisp.
 
 ## Before and after
 
-To check a change, capture a baseline with a `name` before it (`name: "before"`), make the change, and
-capture again with `sheet: { baseline: "before" }`; contact_sheet takes `baseline` too. Each row shows the
+To check a change, capture before it, make the change, and capture again with `sheet: { baseline:
+"<the first capture's folder name>" }`, from its result; contact_sheet takes `baseline` too. Neither needs a `name`: a
+baseline you keep comparing with isn't pruned. Each row shows the
 same frame from both (A is the baseline, B the new capture) and a third tile with every changed pixel in
 red, brighter for larger changes, plus the percentage changed. The same build and arguments draw the same
 frames, so any red is a real difference: a faint opacity change still shows. `diff: false` drops the third

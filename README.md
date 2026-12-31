@@ -137,13 +137,13 @@ comparison as a [side-by-side GIF](#gifs).
 A capture can press keys, click the mouse and push gamepad sticks, from a script the agent writes.
 
 **Prompt:** *"Jump, then click the middle of the screen, and show me what happens."*<br>
-**Agent:** `capture({ "input": "f60 Space down\nf75 Space up\nt1.5 MouseLeft down 640,360", "name": "jump" })`
+**Agent:** `capture({ "input": "f60 Space down\nf75 Space up\nt1.5 MouseLeft down 640,360" })`
 
 Each line is when (`f60` is frame 60, `t1.5` is 1.5 s of game time), a control in MonoGame's own names,
 and what it does. `input` also takes a file, or a capture's name to replay its input after a fix.
 
 **Prompt:** *"Fix the jump, then replay the same input and compare."*<br>
-**Agent:** `capture({ "input": "jump", "name": "jump-after-fix", "sheet": { "baseline": "jump" } })`
+**Agent:** `capture({ "input": "MyGame-20261121-101500", "sheet": { "baseline": "MyGame-20261121-101500" } })`
 
 It replays [the sessions you play](#recording) the same way, frame for frame. Your game keeps calling
 `Keyboard`, `Mouse` and `GamePad.GetState()` and doesn't change. Captures never read your own cursor or

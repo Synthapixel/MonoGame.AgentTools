@@ -530,8 +530,21 @@ one small package beats one per runtime.
 - **Output** goes to `.agenttools/captures/<name>` under the workspace, with `.agenttools/.gitignore`
   containing `*`, as pytest and Ruff do for their caches, so nothing needs adding to the repository's
   ignore file. There's no cross-tool standard folder for agent output; Playwright MCP likewise uses its own
-  `.playwright-mcp/`. Unnamed captures are pruned to the 10 most recent (pytest keeps its last 3 runs);
-  named ones are kept, since they're how an agent keeps a baseline.
+  `.playwright-mcp/`.
+- **Unnamed by default, pruned by last use.** Named captures are kept for good, and agents once named every baseline, which
+  filled disks: one project held 18.8 GB. So agents are told to name only what must be kept, and unnamed captures work as
+  baselines: the result gives the name to pass, and being compared with, replayed or made into a sheet counts as use. The
+  marker file's write time records it, as ccache's cache hits refresh theirs. Renaming the folder keeps a capture, as it
+  does a session.
+  - **10 of each kind, or 4 GB, but at least 3.** An iteration adds one capture beside its baseline, so 10 is about
+    nine tries back (pytest keeps 3 runs). A count alone doesn't bound the size: 11 captures of an effects game took 0.03 to 0.23 MB a
+    frame, 4 to 30 MB each, but 3 s of this repository's sample, whose background is noisy, takes 230 MB. ccache likewise limits
+    both files and bytes. The three always kept are the new run, the one before it and one more. The numbers are a judgment.
+  - **`delete_captures`** exists because kept captures otherwise need a shell's recursive delete. It matches names against the
+    folders there instead of building paths, takes only folders holding a run's files, refuses one that a run in this server is
+    using, and deletes nothing if any name is refused. It can't see another server's runs.
+  - **A result mentions the kept captures from 1 GB**, with the largest three, so they're noticed. Below that the line would
+    cost tokens on every run for nothing. Deleting old named captures automatically was rejected: a name is a promise to keep.
 
 ### Results
 
@@ -574,7 +587,7 @@ one small package beats one per runtime.
   compared or counted and shows dark blue in the diff tile, as Playwright's `mask` and Percy's and
   Chromatic's ignore regions do.
 - **Numbers aren't diffed:** the agent reads both summaries and decides which fields matter for the change.
-  A baseline in use is never pruned, and a capture can't replace the baseline it's compared with.
+  A run's own baseline is never pruned, and a capture can't replace the baseline it's compared with.
 - **`diff`** is on by default in sheets, where the agent reads it, and off in GIFs, for people, who judge
   motion best from A and B side by side. That default is a judgment, not precedent, made by comparing GIFs:
   for a large change the red covers what A and B already show, and for a small one it shows where the
