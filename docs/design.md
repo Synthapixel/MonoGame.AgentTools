@@ -495,7 +495,7 @@ rather than the template's self-contained default: users already have the .NET S
 one small package beats one per runtime.
 
 - **The tools are the entry flags, and parameters are the flags in camelCase** (`jitNames` is
-  `--agenttools-jit-names`); only the server's own parameters (`project`, `sheet`, `name`, `detail`,
+  `--agenttools-jit-names`); only the server's own parameters (`project`, `sheet`, `name`, `detail`, `sound`,
   `configuration`, `framework`, `timeoutSeconds`, `gameArgs`) have none. `ToolMappingTests` compares the
   tools' parameters with the library's options, so neither changes alone, and a rejected option comes back
   named as the parameter.
@@ -527,11 +527,41 @@ one small package beats one per runtime.
 - **Process handling:** the game's stdio is redirected, since the server's own is the MCP channel; on
   timeout or cancellation the whole process tree is killed. Failures return `isError` with `error.txt`, the
   exit code's meaning and the tail of the game's output.
+- **Runs are silent unless asked** (`sound`). A run nobody can see shouldn't make noise: Godot's `--headless`
+  switches to its Dummy audio driver, and Puppeteer and Playwright start headless Chromium with `--mute-audio`.
+  Live play is never muted.
+  - **How:** the server sets `ALSOFT_DRIVERS=null,` on the game's process. `SoundEffect` and `MediaPlayer` on
+    DesktopGL both play through the OpenAL Soft that MonoGame bundles on Windows, macOS and Linux, and its null driver mixes
+    against the clock as a device does, so `State` and durations hold. The trailing comma leaves the platform's
+    drivers available for recording, which the null one can't do; with `null` alone, `Microphone` finds nothing.
+  - **Measured** on Windows 11 with the input probe's tone (amplitude 0.02): the process's audio session peaks at 0.01999 with
+    sound, and with it muted there's no session at all. A tone of 1 s stopped on frame 58 or 59 either way. A
+    sample game with a sound effect and a song added drew 180 identical frames muted and not. macOS and Linux follow from
+    OpenAL Soft's source and haven't been run.
+  - **On the process, not in the library,** since a game's constructor can open the device before it calls `Attach`, and
+    native code doesn't see variables .NET sets later on macOS and Linux. So it's the server's parameter and not a game option.
+  - Rejected: `SoundEffect.MasterVolume` and `MediaPlayer.Volume`, which the game reads, sets and may save to its
+    settings; muting the Windows audio session, whose settings Windows keeps for the user's next run of the game, and
+    which has no counterpart elsewhere. FMOD, Wwise and other libraries aren't covered, and the tool's
+    description says so.
 - **Output** goes to `.agenttools/captures/<name>` under the workspace, with `.agenttools/.gitignore`
   containing `*`, as pytest and Ruff do for their caches, so nothing needs adding to the repository's
   ignore file. There's no cross-tool standard folder for agent output; Playwright MCP likewise uses its own
-  `.playwright-mcp/`. Unnamed captures are pruned to the 10 most recent (pytest keeps its last 3 runs);
-  named ones are kept, since they're how an agent keeps a baseline.
+  `.playwright-mcp/`.
+- **Unnamed by default, pruned by last use.** Named captures are kept for good, and agents once named every baseline, which
+  filled disks: one project held 18.8 GB. So agents are told to name only what must be kept, and unnamed captures work as
+  baselines: the result gives the name to pass, and being compared with, replayed or made into a sheet counts as use. The
+  marker file's write time records it, as ccache's cache hits refresh theirs. Renaming the folder keeps a capture, as it
+  does a session.
+  - **10 of each kind, or 4 GB, but at least 3.** An iteration adds one capture beside its baseline, so 10 is about
+    nine tries back (pytest keeps 3 runs). A count alone doesn't bound the size: 11 captures of an effects game took 0.03 to 0.23 MB a
+    frame, 4 to 30 MB each, but 3 s of this repository's sample, whose background is noisy, takes 230 MB. ccache likewise limits
+    both files and bytes. The three always kept are the new run, the one before it and one more. The numbers are a judgment.
+  - **`delete_captures`** exists because kept captures otherwise need a shell's recursive delete. It matches names against the
+    folders there instead of building paths, takes only folders holding a run's files, refuses one that a run in this server is
+    using, and deletes nothing if any name is refused. It can't see another server's runs.
+  - **A result mentions the kept captures from 1 GB**, with the largest three, so they're noticed. Below that the line would
+    cost tokens on every run for nothing. Deleting old named captures automatically was rejected: a name is a promise to keep.
 
 ### Results
 
@@ -574,7 +604,7 @@ one small package beats one per runtime.
   compared or counted and shows dark blue in the diff tile, as Playwright's `mask` and Percy's and
   Chromatic's ignore regions do.
 - **Numbers aren't diffed:** the agent reads both summaries and decides which fields matter for the change.
-  A baseline in use is never pruned, and a capture can't replace the baseline it's compared with.
+  A run's own baseline is never pruned, and a capture can't replace the baseline it's compared with.
 - **`diff`** is on by default in sheets, where the agent reads it, and off in GIFs, for people, who judge
   motion best from A and B side by side. That default is a judgment, not precedent, made by comparing GIFs:
   for a large change the red covers what A and B already show, and for a small one it shows where the

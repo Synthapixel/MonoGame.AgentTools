@@ -1,11 +1,14 @@
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Input;
 using Synthapixel.MonoGame.AgentTools;
 using Synthapixel.MonoGame.AgentTools.Input;
 
 var exitAfter = Array.IndexOf(args, "--exit-after") is var i and >= 0 ? double.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture) : double.PositiveInfinity;
 var workMs = Array.IndexOf(args, "--work-ms") is var w and >= 0 ? double.Parse(args[w + 1], System.Globalization.CultureInfo.InvariantCulture) : 0;
-using var game = new ProbeGame { IsFixedTimeStep = !args.Contains("--variable"), ExitAfterSeconds = exitAfter, WorkMs = workMs };
+var toneSeconds = Array.IndexOf(args, "--tone") is var t and >= 0 ? double.Parse(args[t + 1], System.Globalization.CultureInfo.InvariantCulture) : 0;
+using var game = new ProbeGame { IsFixedTimeStep = !args.Contains("--variable"), ExitAfterSeconds = exitAfter, WorkMs = workMs, ToneSeconds = toneSeconds };
 // The recorder live sessions use, run inside a capture so a test can check that a recording of scripted
 // input replays identically, and that it allocates nothing per frame. Precompiled as live play does it. A
 // capture exits the process when it's done, so it's flushed then.
@@ -39,6 +42,8 @@ AgentTools.Attach(game, args, new()
         ("pad2.connected", () => game.Pad2.IsConnected ? 1 : 0),
         ("pad2.b", () => game.Pad2.IsButtonDown(Buttons.B) ? 1 : 0),
         ("dt.ms", () => game.ElapsedMs),
+        ("tone.playing", () => game.TonePlaying ? 1 : 0),
+        ("tone.muted", () => game.ToneMuted ? 1 : 0),
     ],
 });
 game.Run();
@@ -70,8 +75,34 @@ internal sealed class ProbeGame : Game
     /// <summary>CPU time each Update spends, so a test can run a game slower than its step.</summary>
     public double WorkMs { get; init; }
 
+    /// <summary>Plays a quiet tone this long from the first Update, so a test can check what a muted run does with it.</summary>
+    public double ToneSeconds { get; init; }
+
+    public bool TonePlaying => _tone?.State == SoundState.Playing;
+
+    /// <summary>Whether OpenAL Soft opened its null driver, which plays to no device.</summary>
+    public bool ToneMuted { get; private set; }
+
+    private SoundEffectInstance? _tone;
+
+    protected override void LoadContent()
+    {
+        if (ToneSeconds > 0)
+        {
+            const int rate = 48000;
+            var samples = new short[(int)(rate * ToneSeconds)];
+            for (var i = 0; i < samples.Length; ++i)
+                samples[i] = (short)(0.02 * short.MaxValue * Math.Sin(2 * Math.PI * 440 * i / rate));
+            _tone = new SoundEffect(MemoryMarshal.AsBytes(samples.AsSpan()).ToArray(), rate, AudioChannels.Mono).CreateInstance();
+            ToneMuted = OpenAL.DeviceName()?.EndsWith("No Output", StringComparison.Ordinal) == true;
+        }
+        base.LoadContent();
+    }
+
     protected override void Update(GameTime gameTime)
     {
+        if (gameTime.TotalGameTime == TimeSpan.Zero)
+            _tone?.Play();
         if (gameTime.TotalGameTime.TotalSeconds > ExitAfterSeconds)
             Exit();
         var spinUntil = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(WorkMs * System.Diagnostics.Stopwatch.Frequency / 1000);
@@ -95,4 +126,21 @@ internal sealed class ProbeGame : Game
         GraphicsDevice.Clear(Keyboard.IsKeyDown(Keys.Space) ? Color.White : Color.Black);
         base.Draw(gameTime);
     }
+}
+
+/// <summary>Asks OpenAL which device MonoGame opened, through the library MonoGame's own P/Invokes loaded.</summary>
+internal static class OpenAL
+{
+    private const int AllDevicesSpecifier = 0x1013;
+
+    public static string? DeviceName() => Marshal.PtrToStringUTF8(alcGetString(alcGetContextsDevice(alcGetCurrentContext()), AllDevicesSpecifier));
+
+    [DllImport("openal", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr alcGetCurrentContext();
+
+    [DllImport("openal", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr alcGetContextsDevice(IntPtr context);
+
+    [DllImport("openal", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr alcGetString(IntPtr device, int name);
 }

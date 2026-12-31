@@ -56,11 +56,15 @@ which clients that start servers without a shell can't run.
 | [`profile`](#profile) | Builds the game and runs it paced in real time for performance numbers |
 | [`contact_sheet`](#contact_sheet) | Another sheet from an existing capture: a closer time range, a crop, or a comparison |
 | [`gif`](#gif) | An animated GIF of a capture for a person to watch |
+| [`delete_captures`](#delete_captures) | Deletes named captures that are no longer needed |
 | [`guide`](#guide) | Setup, options and how to read the measurements, in depth |
 
 Captures and profiles are written to `.agenttools/captures/<name>` in the workspace, a folder that
-ignores itself in git. Unnamed ones are pruned to the 10 most recent of each; named ones are kept, for comparing
-before and after a change. Live play records sessions beside them, in `.agenttools/sessions`
+ignores itself in git. The agent leaves most unnamed: they're called `<game>-<time>`, and the 10 most recently used
+of each kind are kept, or fewer when they take over 4 GB (always the last 3). Comparing with a capture or making a sheet
+from it counts as using it, so a baseline stays for as long as it's compared with. A named one is kept until it's
+deleted, as is an unnamed one whose folder you rename. Once the kept ones hold 1 GB, each run's result says so.
+Live play records sessions beside them, in `.agenttools/sessions`
 ([Live play](live.md#sessions)).
 
 ### list_games
@@ -90,9 +94,10 @@ rejected option comes back naming the parameter.
 | `save` | `all` | Frames to write as PNG: `all`, `none`, `every:N` or a list such as `1,30,60` |
 | `jitNames` | off | Name the methods JIT-compiled during each hitch; allocates on another thread and slows those frames |
 | `hud` | off | Draw the HUD into the frames, as you see it in play. Its numbers are wall-clock measurements, so its area differs between runs; comparisons leave it out |
+| `sound` | off | Play the game's sound on your speakers; otherwise the run is [silent](capture.md#sound) |
 | `gameArgs` | | Your game's own command-line flags, such as a scene or camera |
 | `sheet` | 12 frames | The contact sheet: `from`, `to`, `count`, `columns`, `crop`, `baseline`, `diff` |
-| `name` | `<game>-<time>` | Output folder; a named capture is kept |
+| `name` | `<game>-<time>` | Output folder; only for a capture to keep for good |
 | `detail` | `brief` | `brief`: one line per check. `full`: `summary.json` itself |
 | `configuration` | `Debug` | Build configuration; others need `AgentToolsEnabled` |
 | `framework` | the first listed | For a game with several `TargetFrameworks`, which one to build and run |
@@ -107,12 +112,12 @@ Examples:
 ```
 capture({ "duration": "2s" })
 capture({ "duration": "2s", "sheet": { "from": 0.4, "to": 0.9, "count": 12, "crop": "400,150,480,360" } })
-capture({ "duration": "2s", "gameArgs": ["--level", "3"], "name": "before" })
-capture({ "duration": "2s", "name": "after", "sheet": { "baseline": "before" } })
-capture({ "input": "f30 Space down\nf45 Space up", "name": "jump" })
-capture({ "input": "jump", "name": "jump-fixed", "sheet": { "baseline": "jump" } })
-capture({ "input": "MyGame-20261121-093000", "name": "boss" })
-capture({ "timing": "real", "duration": "10s", "name": "jitter" })
+capture({ "duration": "2s", "gameArgs": ["--level", "3"] })
+capture({ "duration": "2s", "gameArgs": ["--level", "3"], "sheet": { "baseline": "MyGame-20261121-101500" } })
+capture({ "input": "f30 Space down\nf45 Space up" })
+capture({ "input": "MyGame-20261121-093000" })
+capture({ "timing": "real", "duration": "10s" })
+capture({ "duration": "2s", "name": "release-1.0" })
 capture({ "duration": "2s", "hud": true, "save": "60" })
 ```
 
@@ -127,7 +132,7 @@ what ran.
 ```
 profile({ })
 profile({ "duration": "30s", "gameArgs": ["--level", "3"] })
-profile({ "input": "MyGame-20261121-093000", "name": "boss-perf" })
+profile({ "input": "MyGame-20261121-093000" })
 ```
 
 ### contact_sheet
@@ -197,6 +202,17 @@ gif({ "capture": "slam-edge-hard", "baseline": "slam-edge-soft", "diff": true, "
 ![Two earth slams side by side, the crack soft-edged in A and crisp in B, with a third panel marking the change in red](images/earth-slam-diff.gif)
 
 *After "make the crack's edges harder", only the crack decal changes, about 1 to 6% of the pixels.*
+
+### delete_captures
+
+Deletes captures and profiles by `names`, for good, and says how much space that freed. It takes the names of
+folders in `.agenttools/captures` that hold a run's files, never a path or a pattern, so it can't reach sessions
+or anything else. If one of the names isn't a capture, or a run in progress is using it (as its baseline,
+say), it deletes nothing and says why.
+
+```
+delete_captures({ "names": ["slam-floaty", "slam-heavy"] })
+```
 
 ### guide
 

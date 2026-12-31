@@ -18,13 +18,21 @@ Options: `duration` with its unit, `"3s"` or `"150f"` (default 1s, or to 1 s aft
 event); `fps` (default: the game's own step); `input` and `timing` (topic input); `size` (default
 1280x720, or `native`); `save` (`all`, `none`, `every:N`, or `1,30,60`); `jitNames` (names the methods
 compiled in each hitch; it allocates on another thread and slows those frames, so it's off by default);
-`gameArgs` for the game's own flags;
+`gameArgs` for the game's own flags; `sound` (off by default, below);
 `detail`: `brief` (default) returns one plain-text line per check (warm-up, frame time, allocations, GC and
 growth, render, hitches, custom metrics), enough to judge a run; `full` returns summary.json itself, with
 hitch causes and JIT method names. Both files are in the capture folder either way.
 
-Output in `.agenttools/captures/<name>/` (the folder has its own .gitignore). Unnamed captures are
-pruned to the 10 most recent (profiles separately); give a capture a `name` to keep it, such as a baseline.
+The run is silent: MonoGame's audio plays to no device, with `SoundEffectInstance.State` and
+`MediaPlayer` behaving as usual. `sound: true` plays it on the user's speakers. Audio libraries other than MonoGame's
+own (FMOD, say) aren't silenced.
+
+Output in `.agenttools/captures/<name>/` (the folder has its own .gitignore). Leave `name` out: the result
+gives the folder's name, `<project>-<timestamp>`, which works as `baseline`, `capture` or `input`. The 10
+most recently used are kept (profiles separately; fewer if they're over 4 GB, but always the last 3), and using
+one as a baseline or making a sheet from it counts. Name a capture only to keep it for good, or rename its folder
+later. When a named one is no longer needed, delete it with delete_captures; ask the user before deleting
+any you didn't make.
 - `summary.json`: frame-time percentiles, warm-up gates, allocations, GC, JIT, `GraphicsDevice.Metrics`,
   hitches with their likely cause (the 10 largest, plus a count of all), custom metric ranges, notes.
 - `frames.csv`: one row per frame with the same measurements; custom metrics are `custom.<name>` columns.
