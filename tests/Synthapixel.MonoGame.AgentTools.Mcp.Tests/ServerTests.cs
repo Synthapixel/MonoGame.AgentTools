@@ -348,9 +348,6 @@ public class ServerTests
 
 public class WorkspaceTests
 {
-    /// <summary>Unnamed runs are pruned by when they were last used, which is their marker's write time.</summary>
-    internal static void SetUsed(string folder, DateTime when) => File.SetLastWriteTimeUtc(Path.Combine(folder, ".automatic"), when);
-
     [Fact]
     public void Prunes_old_unnamed_captures_and_keeps_named_ones()
     {
@@ -363,7 +360,7 @@ public class WorkspaceTests
             for (var i = 0; i < Workspace.KeptAutomaticCaptures + 2; i++)
             {
                 var folder = workspace.PrepareCapture($"game-{i:00}", "capture");
-                SetUsed(folder, start.AddMinutes(i));
+                Directory.SetCreationTimeUtc(folder, start.AddMinutes(i));
             }
 
             var oldest = Path.Combine(workspace.CapturesDirectory, "game-02"); // the oldest left
@@ -376,9 +373,8 @@ public class WorkspaceTests
             Assert.Contains("baseline", left);
             Assert.Contains("game-latest", left);
             Assert.DoesNotContain("game-00", left);
-            Assert.Contains("game-02", left);   // and counts as just used, so older ones go first
+            Assert.DoesNotContain("game-02", left);
             Assert.DoesNotContain("game-03", left);
-            Assert.DoesNotContain("game-04", left);
             Assert.Equal(Workspace.KeptAutomaticCaptures + 1, left.Count); // ten unnamed and "baseline"
             Assert.Equal("*", File.ReadAllLines(Path.Combine(root, ".agenttools", ".gitignore"))[^1]);
         }
@@ -398,11 +394,11 @@ public class WorkspaceTests
             var start = DateTime.UtcNow.AddHours(-1);
             var legacy = workspace.PrepareCapture("game-legacy", "capture");
             File.WriteAllText(Path.Combine(legacy, ".automatic"), ""); // marked before there were pools
-            SetUsed(legacy, start);
+            Directory.SetCreationTimeUtc(legacy, start);
             for (var i = 0; i < Workspace.KeptAutomaticCaptures - 1; i++)
-                SetUsed(workspace.PrepareCapture($"game-{i:00}", "capture"), start.AddMinutes(1 + i));
+                Directory.SetCreationTimeUtc(workspace.PrepareCapture($"game-{i:00}", "capture"), start.AddMinutes(1 + i));
             for (var i = 0; i < Workspace.KeptAutomaticCaptures + 3; i++)
-                SetUsed(workspace.PrepareCapture($"game-profile-{i:00}", "profile"), start.AddMinutes(20 + i));
+                Directory.SetCreationTimeUtc(workspace.PrepareCapture($"game-profile-{i:00}", "profile"), start.AddMinutes(20 + i));
 
             var left = Directory.GetDirectories(workspace.CapturesDirectory).Select(Path.GetFileName).ToList();
             Assert.Contains("game-legacy", left);
@@ -416,157 +412,4 @@ public class WorkspaceTests
             Directory.Delete(root, recursive: true);
         }
     }
-
-    [Fact]
-    public void A_baseline_still_being_compared_with_outlives_newer_captures()
-    {
-        var root = Directory.CreateTempSubdirectory("agenttools-workspace-").FullName;
-        try
-        {
-            var workspace = new Workspace(root);
-            var start = DateTime.UtcNow.AddHours(-1);
-            for (var i = 0; i < Workspace.KeptAutomaticCaptures; i++)
-            {
-                var folder = workspace.PrepareCapture($"game-{i:00}", "capture");
-                File.WriteAllText(Path.Combine(folder, "summary.json"), "{}");
-                SetUsed(folder, start.AddMinutes(i));
-            }
-
-            workspace.ResolveCapture("game-00");   // a contact sheet, GIF or comparison reads it
-            workspace.PrepareCapture("game-next", "capture", [Path.Combine(workspace.CapturesDirectory, "game-01")]);   // a run's baseline
-            workspace.PrepareCapture("game-later", "capture");   // and then runs that don't mention either
-
-            var left = Directory.GetDirectories(workspace.CapturesDirectory).Select(Path.GetFileName).ToList();
-            Assert.Contains("game-00", left);
-            Assert.Contains("game-01", left);
-            Assert.DoesNotContain("game-02", left);
-            Assert.DoesNotContain("game-03", left);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void Unnamed_captures_started_together_get_a_folder_each_and_a_renamed_one_is_kept()
-    {
-        var root = Directory.CreateTempSubdirectory("agenttools-workspace-").FullName;
-        try
-        {
-            var workspace = new Workspace(root);
-            var first = workspace.PrepareCapture("game", "capture");
-            Assert.EndsWith("game-2", workspace.PrepareCapture("game", "capture"), StringComparison.Ordinal);
-            SetUsed(first, DateTime.UtcNow.AddHours(-1));
-            var renamed = Path.Combine(workspace.CapturesDirectory, "the-good-one");
-            Directory.Move(first, renamed);
-
-            for (var i = 0; i < Workspace.KeptAutomaticCaptures + 1; i++)
-                workspace.PrepareCapture($"game-new-{i:00}", "capture");
-
-            Assert.True(Directory.Exists(renamed));
-            Assert.False(Directory.Exists(Path.Combine(workspace.CapturesDirectory, "game-2")));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void Large_unnamed_captures_are_pruned_by_size_down_to_the_last_three()
-    {
-        var root = Directory.CreateTempSubdirectory("agenttools-workspace-").FullName;
-        try
-        {
-            var workspace = new Workspace(root);
-            var start = DateTime.UtcNow.AddHours(-1);
-            for (var i = 0; i < 5; i++)
-            {
-                var folder = workspace.PrepareCapture($"game-{i:00}", "capture");
-                File.WriteAllBytes(Path.Combine(folder, "summary.json"), new byte[1000]);
-                SetUsed(folder, start.AddMinutes(i));
-            }
-            IEnumerable<string?> Left() => Directory.GetDirectories(workspace.CapturesDirectory).Select(Path.GetFileName).Order();
-
-            workspace.PrepareCapture("game-next", "capture", maxBytes: 3500);
-            Assert.Equal(["game-02", "game-03", "game-04", "game-next"], Left());
-
-            workspace.PrepareCapture("game-now", "capture", maxBytes: 10);
-            Assert.Equal(["game-04", "game-next", "game-now"], Left());
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void Deletes_only_captures_named_and_all_or_none()
-    {
-        var root = Directory.CreateTempSubdirectory("agenttools-workspace-").FullName;
-        try
-        {
-            var workspace = new Workspace(root);
-            string Capture(string name)
-            {
-                var folder = workspace.PrepareCapture(name);
-                File.WriteAllText(Path.Combine(folder, "summary.json"), new string(' ', 1000));
-                return folder;
-            }
-            var (before, after, held) = (Capture("before"), Capture("after"), Capture("held"));
-            var notes = Directory.CreateDirectory(Path.Combine(workspace.CapturesDirectory, "notes")).FullName;
-            var session = Directory.CreateDirectory(Path.Combine(workspace.SessionsDirectory, "Game-20261121-093000")).FullName;
-            File.WriteAllText(Path.Combine(session, "summary.json"), "{}");
-
-            string Refused(params string[] names) => Assert.Throws<ToolException>(() => workspace.DeleteCaptures(names)).Message;
-            foreach (var name in new[] { "missing", "", ".", "..", "...", "*", "../sessions/Game-20261121-093000", session, before })
-                Assert.StartsWith($"Nothing was deleted: there's no capture '{name}'", Refused("before", name), StringComparison.Ordinal);
-            Assert.Contains("'notes' doesn't look like a capture", Refused("before", "notes"), StringComparison.Ordinal);
-            using (workspace.Use([Path.Combine(held, "capture.input")]))
-                Assert.Contains("'held' is in use by a run in progress", Refused("before", "held"), StringComparison.Ordinal);
-            Assert.All([before, after, held, notes, session], f => Assert.True(Directory.Exists(f), f));
-
-            Assert.Equal(2000, workspace.DeleteCaptures(["before", "held", "before"]));
-
-            Assert.False(Directory.Exists(before));
-            Assert.False(Directory.Exists(held));
-            Assert.All([after, notes, session], f => Assert.True(Directory.Exists(f), f));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void Kept_captures_are_mentioned_once_they_are_large()
-    {
-        var root = Directory.CreateTempSubdirectory("agenttools-workspace-").FullName;
-        try
-        {
-            var workspace = new Workspace(root);
-            Assert.Null(workspace.KeptNote());
-            File.WriteAllBytes(Path.Combine(workspace.PrepareCapture("small"), "summary.json"), new byte[1 << 20]);
-            File.WriteAllBytes(Path.Combine(workspace.PrepareCapture("large"), "summary.json"), new byte[3 << 20]);
-            File.WriteAllBytes(Path.Combine(workspace.PrepareCapture("game", "capture"), "summary.json"), new byte[1 << 20]);
-
-            Assert.Null(workspace.KeptNote());
-            Assert.StartsWith("Kept captures: 2 named, 4.0 MB, largest large 3.0 MB, small 1.0 MB. ", workspace.KeptNote(4 << 20), StringComparison.Ordinal);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Theory]
-    [InlineData("before", true)]
-    [InlineData("v1.2", true)]
-    [InlineData("", false)]
-    [InlineData("..", false)]
-    [InlineData("...", false)]
-    [InlineData(".. ", false)]
-    [InlineData("a/b", false)]
-    public void Names_are_plain_folder_names(string name, bool plain) => Assert.Equal(plain, Workspace.IsPlainName(name));
 }

@@ -33,8 +33,11 @@ internal static class ProcessRunner
         TimeSpan timeout, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
     {
         var info = new ProcessStartInfo(fileName, arguments) { WorkingDirectory = workingDirectory ?? "" };
-        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
-            info.Environment[name] = value;
+        if (environment is not null)
+        {
+            foreach (var (name, value) in environment)
+                info.Environment[name] = value;
+        }
         return RunAsync(info, timeout, cancellationToken);
     }
 

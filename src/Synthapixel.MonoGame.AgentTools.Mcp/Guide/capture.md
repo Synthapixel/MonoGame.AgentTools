@@ -27,12 +27,8 @@ The run is silent: MonoGame's audio plays to no device, with `SoundEffectInstanc
 `MediaPlayer` behaving as usual. `sound: true` plays it on the user's speakers. Audio libraries other than MonoGame's
 own (FMOD, say) aren't silenced.
 
-Output in `.agenttools/captures/<name>/` (the folder has its own .gitignore). Leave `name` out: the result
-gives the folder's name, `<project>-<timestamp>`, which works as `baseline`, `capture` or `input`. The 10
-most recently used are kept (profiles separately; fewer if they're over 4 GB, but always the last 3), and using
-one as a baseline or making a sheet from it counts. Name a capture only to keep it for good, or rename its folder
-later. When a named one is no longer needed, delete it with delete_captures; ask the user before deleting
-any you didn't make.
+Output in `.agenttools/captures/<name>/` (the folder has its own .gitignore). Unnamed captures are
+pruned to the 10 most recent (profiles separately); give a capture a `name` to keep it, such as a baseline.
 - `summary.json`: frame-time percentiles, warm-up gates, allocations, GC, JIT, `GraphicsDevice.Metrics`,
   hitches with their likely cause (the 10 largest, plus a count of all), custom metric ranges, notes.
 - `frames.csv`: one row per frame with the same measurements; custom metrics are `custom.<name>` columns.

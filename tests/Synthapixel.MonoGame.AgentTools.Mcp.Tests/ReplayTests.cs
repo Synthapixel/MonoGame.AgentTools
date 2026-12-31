@@ -77,7 +77,7 @@ public sealed class ReplayTests : IDisposable
         {
             var folder = _workspace.PrepareCapture($"game-{i:00}", "capture");
             File.WriteAllText(Path.Combine(folder, "capture.input"), "f1 A down");
-            WorkspaceTests.SetUsed(folder, start.AddMinutes(i));
+            Directory.SetCreationTimeUtc(folder, start.AddMinutes(i));
         }
         var replay = ReplayInputs.Resolve(_workspace, "game-00", null);
 

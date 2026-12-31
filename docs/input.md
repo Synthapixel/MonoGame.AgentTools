@@ -62,8 +62,8 @@ Through MCP, `capture` and `profile` take `input` as the script itself, a file, 
 capture or a [session](#recording) to replay its input:
 
 ```
-capture({ "input": "f60 Space down\nf75 Space up" })
-capture({ "input": "MyGame-20261121-101500", "sheet": { "baseline": "MyGame-20261121-101500" } })
+capture({ "input": "f60 Space down\nf75 Space up", "name": "jump" })
+capture({ "input": "jump", "name": "jump-after-fix", "sheet": { "baseline": "jump" } })
 ```
 
 Without `duration`, the capture runs until 1 s after the last event, to show the reaction to it. The
@@ -77,7 +77,7 @@ Every time you play, the game records what it read to `.agenttools/sessions/<Gam
 loses at most the last second. The agent replays it by the folder's name:
 
 ```
-capture({ "input": "MyGame-20261121-093000" })
+capture({ "input": "MyGame-20261121-093000", "name": "boss-before-fix" })
 ```
 
 From a terminal, pass the file: `--agenttools-input .agenttools/sessions/MyGame-20261121-093000/session.input`.
