@@ -495,7 +495,7 @@ rather than the template's self-contained default: users already have the .NET S
 one small package beats one per runtime.
 
 - **The tools are the entry flags, and parameters are the flags in camelCase** (`jitNames` is
-  `--agenttools-jit-names`); only the server's own parameters (`project`, `sheet`, `name`, `detail`,
+  `--agenttools-jit-names`); only the server's own parameters (`project`, `sheet`, `name`, `detail`, `sound`,
   `configuration`, `framework`, `timeoutSeconds`, `gameArgs`) have none. `ToolMappingTests` compares the
   tools' parameters with the library's options, so neither changes alone, and a rejected option comes back
   named as the parameter.
@@ -527,6 +527,23 @@ one small package beats one per runtime.
 - **Process handling:** the game's stdio is redirected, since the server's own is the MCP channel; on
   timeout or cancellation the whole process tree is killed. Failures return `isError` with `error.txt`, the
   exit code's meaning and the tail of the game's output.
+- **Runs are silent unless asked** (`sound`). A run nobody can see shouldn't make noise: Godot's `--headless`
+  switches to its Dummy audio driver, and Puppeteer and Playwright start headless Chromium with `--mute-audio`.
+  Live play is never muted.
+  - **How:** the server sets `ALSOFT_DRIVERS=null,` on the game's process. `SoundEffect` and `MediaPlayer` on
+    DesktopGL both play through the OpenAL Soft that MonoGame bundles on Windows, macOS and Linux, and its null driver mixes
+    against the clock as a device does, so `State` and durations hold. The trailing comma leaves the platform's
+    drivers available for recording, which the null one can't do; with `null` alone, `Microphone` finds nothing.
+  - **Measured** on Windows 11 with the input probe's tone (amplitude 0.02): the process's audio session peaks at 0.01999 with
+    sound, and with it muted there's no session at all. A tone of 1 s stopped on frame 58 or 59 either way. A
+    sample game with a sound effect and a song added drew 180 identical frames muted and not. macOS and Linux follow from
+    OpenAL Soft's source and haven't been run.
+  - **On the process, not in the library,** since a game's constructor can open the device before it calls `Attach`, and
+    native code doesn't see variables .NET sets later on macOS and Linux. So it's the server's parameter and not a game option.
+  - Rejected: `SoundEffect.MasterVolume` and `MediaPlayer.Volume`, which the game reads, sets and may save to its
+    settings; muting the Windows audio session, whose settings Windows keeps for the user's next run of the game, and
+    which has no counterpart elsewhere. FMOD, Wwise and other libraries aren't covered, and the tool's
+    description says so.
 - **Output** goes to `.agenttools/captures/<name>` under the workspace, with `.agenttools/.gitignore`
   containing `*`, as pytest and Ruff do for their caches, so nothing needs adding to the repository's
   ignore file. There's no cross-tool standard folder for agent output; Playwright MCP likewise uses its own

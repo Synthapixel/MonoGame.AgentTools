@@ -12,8 +12,8 @@ namespace Synthapixel.MonoGame.AgentTools.Mcp.Tools;
 /// <summary>
 /// The tools that run the game. Each parameter that reaches the game is the camelCase form of the game's
 /// <c>--agenttools-</c> flag (<c>jitNames</c> is <c>--agenttools-jit-names</c>), so the tools and the
-/// command line read the same; the rest (project, sheet, name, detail, configuration, framework, timeout,
-/// gameArgs) are the server's own.
+/// command line read the same; the rest (project, sheet, name, detail, sound, configuration, framework,
+/// timeout, gameArgs) are the server's own.
 /// </summary>
 [McpServerToolType]
 internal sealed class GameTools(Workspace workspace)
@@ -28,6 +28,7 @@ internal sealed class GameTools(Workspace workspace)
     private const string TimingDescription = "Frame timing: 'fixed' (default), 'real' (measured, as live play gets them; kept so the run can be replayed), a .timing file, or a capture's or session's name to replay its frame times. A replayed input's own timing is used unless this says otherwise.";
     private const string SizeDescription = "Backbuffer size 'WIDTHxHEIGHT', or 'native' for the game's own. Default 1280x720, the same on every machine.";
     private const string HudDescription = "Draw the HUD into the frames, as the user sees it in play: to look at it, or at a game the user describes with it on. Its numbers are wall-clock measurements, so that area differs between runs; comparisons leave it out.";
+    private const string SoundDescription = "Play the game's sound on this machine's speakers. Off by default: MonoGame's audio plays to a silent device, so SoundEffect and MediaPlayer behave as usual but nobody hears the run. Other audio libraries (FMOD, say) aren't silenced.";
     private const string JitNamesDescription = "Name the methods JIT-compiled during each hitch. Off by default: naming them allocates about 1 MB a run on another thread and slows the frames that compile.";
     private const string GameArgsDescription = "Extra arguments for the game itself, such as its own scenario or camera flags.";
     private const string NameDescription = "Output folder name under .agenttools/captures; a run of the same name is replaced. Named runs are kept until deleted, for comparing before and after a change. Unnamed ones ('<project>-<timestamp>') are pruned to the 10 most recent of each tool.";
@@ -77,6 +78,7 @@ internal sealed class GameTools(Workspace workspace)
         string? save = null,
         [Description(JitNamesDescription)] bool jitNames = false,
         [Description(HudDescription)] bool hud = false,
+        [Description(SoundDescription)] bool sound = false,
         [Description(GameArgsDescription)] string[]? gameArgs = null,
         [Description("The contact sheet to return: time range, frame count, columns and crop. Default: 12 frames across the whole run.")]
         SheetOptions? sheet = null,
@@ -87,7 +89,7 @@ internal sealed class GameTools(Workspace workspace)
         [Description(TimeoutDescription)] int timeoutSeconds = 300,
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancellationToken = default) =>
-        RunAsync(RunKind.Capture, project, duration, fps, input, timing, size, save, jitNames, hud, gameArgs, sheet, name, detail,
+        RunAsync(RunKind.Capture, project, duration, fps, input, timing, size, save, jitNames, hud, sound, gameArgs, sheet, name, detail,
             configuration, framework, timeoutSeconds, progress, cancellationToken);
 
     [McpServerTool(Name = "profile", Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -109,6 +111,7 @@ internal sealed class GameTools(Workspace workspace)
         [Description(SizeDescription)] string? size = null,
         [Description(JitNamesDescription)] bool jitNames = false,
         [Description(HudDescription)] bool hud = false,
+        [Description(SoundDescription)] bool sound = false,
         [Description(GameArgsDescription)] string[]? gameArgs = null,
         [Description(NameDescription)] string? name = null,
         [Description(DetailDescription)] string detail = "brief",
@@ -117,11 +120,11 @@ internal sealed class GameTools(Workspace workspace)
         [Description(TimeoutDescription)] int timeoutSeconds = 300,
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancellationToken = default) =>
-        RunAsync(RunKind.Profile, project, duration, fps, input, timing, size, save: null, jitNames, hud, gameArgs, sheet: null, name, detail,
+        RunAsync(RunKind.Profile, project, duration, fps, input, timing, size, save: null, jitNames, hud, sound, gameArgs, sheet: null, name, detail,
             configuration, framework, timeoutSeconds, progress, cancellationToken);
 
     private async Task<CallToolResult> RunAsync(RunKind kind, string? project, string? duration, int? fps, string? input, string? timing,
-        string? size, string? save, bool jitNames, bool hud, string[]? gameArgs, SheetOptions? sheet, string? name, string detail,
+        string? size, string? save, bool jitNames, bool hud, bool sound, string[]? gameArgs, SheetOptions? sheet, string? name, string detail,
         string configuration, string? framework, int timeoutSeconds, IProgress<ProgressNotificationValue>? progress, CancellationToken cancellationToken)
     {
         var game = GameProject.Resolve(workspace.Root, project);
@@ -171,7 +174,7 @@ internal sealed class GameTools(Workspace workspace)
         progress?.Report(new ProgressNotificationValue { Progress = 1, Total = 2, Message = $"{kind.Doing} {built}" });
         var commandLine = string.Join(' ', new[] { run.Arguments, CommandLine.Join(arguments) }.Where(a => a.Length > 0));
         var result = await ProcessRunner.RunAsync(run.FileName, commandLine, run.WorkingDirectory,
-            TimeSpan.FromSeconds(Math.Max(1, timeoutSeconds)), cancellationToken).ConfigureAwait(false);
+            TimeSpan.FromSeconds(Math.Max(1, timeoutSeconds)), sound ? null : GameAudio.Muted, cancellationToken).ConfigureAwait(false);
 
         var summaryPath = Path.Combine(output, "summary.json");
         if (result.TimedOut || result.ExitCode != 0 || !File.Exists(summaryPath))

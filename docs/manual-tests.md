@@ -20,6 +20,18 @@ timing with its pacing, and a live session recorded under a repository root.
   or WARP on Windows).
 - **Last passed:** 2026-11-21, Windows 11, .NET 8 and 11.
 
+## A muted run is silent
+
+`GameAudioTests` checks that a muted game opened OpenAL Soft's null device; this measures the sound card.
+
+- **Needs:** Windows with a sound device, and a peak meter that reads one process's audio sessions
+  (`IAudioMeterInformation`). For the other platforms, a Mac and a Linux machine with sound.
+- **Blocked here by:** the comparison run has to make a sound, which a test suite shouldn't.
+- **Check:** run the input probe with `--agenttools-profile <dir> --agenttools-duration 2s --tone 1`, then again with
+  `ALSOFT_DRIVERS=null,` set. Pass: the first run's peak is about 0.02, the second opens no audio session, and
+  `custom.tone.playing` in `frames.csv` ends within a frame or two of the same place.
+- **Last passed:** 2026-12-30 on Windows 11 (0.01999 against no session). Never on macOS or Linux.
+
 ## A played session replays identically
 
 A person plays, and a capture replaying their recorded session shows what they saw.

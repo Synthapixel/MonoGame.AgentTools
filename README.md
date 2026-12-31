@@ -34,7 +34,7 @@ a stopwatch, through an MCP server and a small NuGet package, and gives you a vi
 **For the agent:**
 
 - **[Capture](#capture).** The game's real `Update` and `Draw` run at a fixed time step with a hidden window, so the
-  same build, arguments and input produce the same frames every time.
+  same build, arguments and input produce the same frames every time. Runs are silent unless you ask for sound.
 - **[Contact sheets](#contact-sheets).** Frames side by side in one labeled image, the way animation and VFX reviews judge
   timing and spacing. Two captures compare frame by frame, with every changed pixel marked.
 - **[Playing the game](#playing-the-game).** Keyboard, mouse and gamepad input from a script, or a human's recording replayed

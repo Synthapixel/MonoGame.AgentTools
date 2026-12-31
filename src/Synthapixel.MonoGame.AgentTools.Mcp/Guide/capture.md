@@ -18,7 +18,7 @@ Options: `duration` with its unit, `"3s"` or `"150f"` (default 1s, or to 1 s aft
 event); `fps` (default: the game's own step); `input` and `timing` (topic input); `size` (default
 1280x720, or `native`); `save` (`all`, `none`, `every:N`, or `1,30,60`); `jitNames` (names the methods
 compiled in each hitch; it allocates on another thread and slows those frames, so it's off by default);
-`gameArgs` for the game's own flags;
+`gameArgs` for the game's own flags; `sound` (off by default, below);
 `detail`: `brief` (default) returns one plain-text line per check (warm-up, frame time, allocations, GC and
 growth, render, hitches, custom metrics), enough to judge a run; `full` returns summary.json itself, with
 hitch causes and JIT method names. Both files are in the capture folder either way.
@@ -42,6 +42,10 @@ To compare with a baseline capture, pass `sheet: { baseline: "<name>" }` (see to
 what the user describes with it on. Its numbers are wall-clock measurements, so summary.json's
 `hud.region` differs between runs and comparisons leave it out; in a capture its frame times show how
 fast the capture ran, and in a profile they're paced as play is. It also adds its own draws.
+
+The run is silent: MonoGame's audio plays to no device, with `SoundEffectInstance.State` and
+`MediaPlayer` behaving as usual. `sound: true` plays it on the user's speakers. Audio libraries other than MonoGame's
+own (FMOD, say) aren't silenced.
 
 profile runs the same way with `--agenttools-profile`, paced to the step in real time as a player's frames
 are, and saves no frames, so its frame times and allocations are the game's (topic performance). It takes

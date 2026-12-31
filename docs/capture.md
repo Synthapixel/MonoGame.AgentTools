@@ -32,6 +32,22 @@ For captures to match, the game has to cooperate:
 
 Pixels can still differ slightly across GPUs and drivers, so compare captures from the same machine.
 
+## Sound
+
+The MCP server's runs are silent unless the agent passes `sound`: nobody is watching a hidden window, and the
+sound would come from nowhere. The game isn't told and nothing in it changes. MonoGame's `SoundEffect` and `MediaPlayer`
+play through OpenAL Soft, and the server starts the game with that library's own setting for playing to no
+device, so sounds still start, last as long and stop as they do on a sound card. Your volume settings aren't touched.
+
+From a terminal, set the same variable yourself: `ALSOFT_DRIVERS=null,` (the comma keeps microphones working).
+Games you play yourself are never muted.
+
+Audio libraries other than MonoGame's own, such as FMOD or Wwise, don't read that setting and stay audible. A game
+that uses one can take a flag of its own to turn it off, passed in `gameArgs`.
+
+Sounds play in real time, but a capture runs as fast as frames render, so a game that waits for a sound to stop
+sees that at a different frame from run to run, muted or not. Use `profile` or `timing: "real"` for those.
+
 ## Options
 
 A run takes one entry flag, then any options. Without an entry flag the game runs live, and options alone

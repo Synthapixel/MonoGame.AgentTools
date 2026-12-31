@@ -90,6 +90,7 @@ rejected option comes back naming the parameter.
 | `save` | `all` | Frames to write as PNG: `all`, `none`, `every:N` or a list such as `1,30,60` |
 | `jitNames` | off | Name the methods JIT-compiled during each hitch; allocates on another thread and slows those frames |
 | `hud` | off | Draw the HUD into the frames, as you see it in play. Its numbers are wall-clock measurements, so its area differs between runs; comparisons leave it out |
+| `sound` | off | Play the game's sound on your speakers; otherwise the run is [silent](capture.md#sound) |
 | `gameArgs` | | Your game's own command-line flags, such as a scene or camera |
 | `sheet` | 12 frames | The contact sheet: `from`, `to`, `count`, `columns`, `crop`, `baseline`, `diff` |
 | `name` | `<game>-<time>` | Output folder; a named capture is kept |

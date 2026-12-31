@@ -11,7 +11,7 @@ public class ToolMappingTests
 {
     /// <summary>Parameters the server handles itself; every other one is passed to the game as its flag.</summary>
     private static readonly string[] ServerOnly =
-        ["project", "gameArgs", "sheet", "name", "detail", "configuration", "framework", "timeoutSeconds", "progress", "cancellationToken"];
+        ["project", "gameArgs", "sheet", "name", "detail", "sound", "configuration", "framework", "timeoutSeconds", "progress", "cancellationToken"];
 
     [Theory]
     [InlineData(nameof(GameTools.Capture))]

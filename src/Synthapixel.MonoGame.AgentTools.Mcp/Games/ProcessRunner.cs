@@ -25,10 +25,21 @@ internal static class ProcessRunner
         return RunAsync(info, timeout, cancellationToken);
     }
 
-    /// <summary>As above, with arguments given as one command-line string (MSBuild's <c>RunArguments</c>).</summary>
+    /// <summary>
+    /// As above, with arguments given as one command-line string (MSBuild's <c>RunArguments</c>) and
+    /// <paramref name="environment"/> added to the variables the process inherits.
+    /// </summary>
     public static Task<ProcessResult> RunAsync(string fileName, string arguments, string? workingDirectory,
-        TimeSpan timeout, CancellationToken cancellationToken) =>
-        RunAsync(new ProcessStartInfo(fileName, arguments) { WorkingDirectory = workingDirectory ?? "" }, timeout, cancellationToken);
+        TimeSpan timeout, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
+    {
+        var info = new ProcessStartInfo(fileName, arguments) { WorkingDirectory = workingDirectory ?? "" };
+        if (environment is not null)
+        {
+            foreach (var (name, value) in environment)
+                info.Environment[name] = value;
+        }
+        return RunAsync(info, timeout, cancellationToken);
+    }
 
     private static async Task<ProcessResult> RunAsync(ProcessStartInfo info, TimeSpan timeout, CancellationToken cancellationToken)
     {
