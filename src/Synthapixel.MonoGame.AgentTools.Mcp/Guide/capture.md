@@ -23,10 +23,6 @@ compiled in each hitch; it allocates on another thread and slows those frames, s
 growth, render, hitches, custom metrics), enough to judge a run; `full` returns summary.json itself, with
 hitch causes and JIT method names. Both files are in the capture folder either way.
 
-The run is silent: MonoGame's audio plays to no device, with `SoundEffectInstance.State` and
-`MediaPlayer` behaving as usual. `sound: true` plays it on the user's speakers. Audio libraries other than MonoGame's
-own (FMOD, say) aren't silenced.
-
 Output in `.agenttools/captures/<name>/` (the folder has its own .gitignore). Unnamed captures are
 pruned to the 10 most recent (profiles separately); give a capture a `name` to keep it, such as a baseline.
 - `summary.json`: frame-time percentiles, warm-up gates, allocations, GC, JIT, `GraphicsDevice.Metrics`,
@@ -46,6 +42,10 @@ To compare with a baseline capture, pass `sheet: { baseline: "<name>" }` (see to
 what the user describes with it on. Its numbers are wall-clock measurements, so summary.json's
 `hud.region` differs between runs and comparisons leave it out; in a capture its frame times show how
 fast the capture ran, and in a profile they're paced as play is. It also adds its own draws.
+
+The run is silent: MonoGame's audio plays to no device, with `SoundEffectInstance.State` and
+`MediaPlayer` behaving as usual. `sound: true` plays it on the user's speakers. Audio libraries other than MonoGame's
+own (FMOD, say) aren't silenced.
 
 profile runs the same way with `--agenttools-profile`, paced to the step in real time as a player's frames
 are, and saves no frames, so its frame times and allocations are the game's (topic performance). It takes
