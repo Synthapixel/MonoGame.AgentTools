@@ -62,7 +62,7 @@ internal sealed class GameTools(Workspace workspace)
         brief reading of summary.json (warm-up gates, frame-time percentiles, allocations, GC, memory growth, JIT,
         render metrics, hitches, custom metrics; detail 'full' returns the JSON itself) and a contact sheet of saved
         frames, labeled with frame number and game time: 12 frames across the run by default, or the time range,
-        count and crop given in sheet, or a frame-by-frame comparison with a baseline capture (sheet.baseline).
+        count and crop given in sheet, or a comparison of every saved frame with a baseline capture (sheet.baseline).
         Frames run back to back, so take performance numbers from profile instead. Output is saved under
         .agenttools/captures; contact_sheet and gif make more from it without re-running.
         """)]
@@ -197,10 +197,12 @@ internal sealed class GameTools(Workspace workspace)
 
         var summary = await File.ReadAllTextAsync(summaryPath, cancellationToken).ConfigureAwait(false);
         var text = new StringBuilder().Append(CultureInfo.InvariantCulture, $"{kind.Done} {built} to {workspace.Display(output)}\n");
-        ContentBlock image;
+        ContentBlock? image;
         if (SheetTools.SavedFrames(Path.Combine(output, "frames"), fps: 60).Count > 0)
         {
             var made = SheetTools.Make(workspace, output, sheet ?? new SheetOptions());
+            if (made.Verdict is not null)
+                text.Insert(0, made.Verdict + "\n");
             text.Append(made.Caption).Append('\n');
             image = made.Image;
         }
@@ -218,7 +220,8 @@ internal sealed class GameTools(Workspace workspace)
             text.Append(CaptureBrief.Format(summary)).Append("summary.json and frames.csv (every frame) are in the run's folder; detail 'full' returns the summary.\n");
         if (workspace.KeptNote() is { } kept)
             text.Append(full ? "\n" : "").Append(kept).Append('\n');
-        return new CallToolResult { Content = [new TextContentBlock { Text = text.ToString() }, image] };
+        var content = new TextContentBlock { Text = text.ToString() };
+        return new CallToolResult { Content = image is null ? [content] : [content, image] };
     }
 
     private static string SheetCaption(string summaryJson, string folder)

@@ -600,6 +600,18 @@ one small package beats one per runtime.
   diff layout, and the baseline comparison of Unreal's Screenshot Comparison tool and Unity's Graphics Test
   Framework. One image, because a model compares tiles side by side far more reliably than two images held
   in context. Frames pair by number, so both captures must share fps (checked) and size.
+- **Every saved frame is compared**, as FFmpeg's FATE tests check every frame's checksum: rows picked evenly
+  miss a change that lasts a frame or two. The first line of the result says how many frames differ and which. Frames
+  saved in only one capture are counted there too, so a run that ended early can't pass as identical.
+  Byte-identical files aren't decoded, and the rest are decoded in parallel on half the processors: 240
+  frames at 1280x720 take about 0.2 s when identical and under 4 s when all differ, on 8 logical processors.
+- **The rows are the frames with the most pixels changed**, in time order, and `count` is the most to show.
+  This is a judgment: a change that builds up gives neighboring rows near its peak, and the ranges in the text
+  show its extent. Evenly spaced rows, or one per range, would show more of a long change but can leave out
+  the largest.
+- **No image when nothing changed**, as Playwright attaches its images only when a comparison fails: an image of
+  identical frames costs tokens and says nothing more. `diff: false` asks to judge A and B by eye, so it
+  always returns one (also a judgment).
 - **Any changed pixel counts**, as ImageMagick's `compare` with no fuzz. pixelmatch's 0.1 threshold, which
   Playwright uses, missed a shock ring going from 150 to 255 alpha over a pale ground: it absorbs
   cross-machine anti-aliasing noise, and captures have none, since the same build and arguments draw

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Synthapixel.MonoGame.AgentTools.Hud;
 
 namespace Synthapixel.MonoGame.AgentTools.Mcp.Imaging;
@@ -106,18 +107,61 @@ internal static class ContactSheet
         return sheet;
     }
 
+    /// <summary>
+    /// Every pair's fraction of changed pixels within the crop, as <see cref="BuildComparison"/> counts them.
+    /// Byte-identical files aren't decoded: they hold the same pixels, whatever the crop and ignored area. The
+    /// rest are decoded in parallel on half the processors (at most 8), each worker reusing one pair of images,
+    /// so hundreds of frames don't fill memory or take over the machine.
+    /// </summary>
+    public static double[] Compare(IReadOnlyList<(SheetTile A, SheetTile B)> pairs, Crop? crop, Crop? ignore)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(pairs.Count);
+        var first = Png.Load(pairs[0].A.Path);
+        var region = Region(first, crop);
+        if (ignore is { } skip && skip.Contains(region.X, region.Y) && skip.Contains(region.X + region.Width - 1, region.Y + region.Height - 1))
+            throw new ToolException("The HUD covers the whole crop, so there's nothing to compare.");
+
+        var changed = new double[pairs.Count];
+        var workers = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 8) };
+        try
+        {
+            Parallel.For(0, pairs.Count, workers,
+                () => (A: new RgbImage(first.Width, first.Height), B: new RgbImage(first.Width, first.Height), Change: new byte[region.Width * region.Height]),
+                (i, _, buffers) =>
+                {
+                    var (a, b) = pairs[i];
+                    var (dataA, dataB) = (File.ReadAllBytes(a.Path), File.ReadAllBytes(b.Path));
+                    if (!dataA.AsSpan().SequenceEqual(dataB))
+                        changed[i] = Diff(Load(a, first, dataA, buffers.A), Load(b, first, dataB, buffers.B), region, buffers.Change, ignore);
+                    return buffers;
+                },
+                _ => { });
+        }
+        catch (AggregateException e)
+        {
+            ExceptionDispatchInfo.Throw(e.InnerExceptions[0]);   // the tool's own message, not "one or more errors"
+        }
+        return changed;
+    }
+
     /// <summary>Where a diff shows an area left out of the comparison: a dark blue, unlike both the dimmed context and the red of a change.</summary>
     public static readonly (byte R, byte G, byte B) IgnoredColor = (20, 40, 110);
 
     public static string ChangedLabel(double changed) =>
-        changed == 0 ? "same" : string.Create(CultureInfo.InvariantCulture, $"diff {Math.Max(changed * 100, 0.01):0.00}%");
+        changed == 0 ? "same" : $"diff {Percent(changed)}";
+
+    /// <summary>A changed fraction as a percentage, never rounded down to zero.</summary>
+    public static string Percent(double changed) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Math.Max(changed * 100, 0.01):0.00}%");
 
     public static string Label(string prefix, SheetTile tile) =>
         string.Create(CultureInfo.InvariantCulture, $"{prefix}f{tile.Frame} {tile.Seconds:0.000}s");
 
-    public static RgbImage Load(SheetTile tile, RgbImage first)
+    public static RgbImage Load(SheetTile tile, RgbImage first) => Load(tile, first, File.ReadAllBytes(tile.Path));
+
+    private static RgbImage Load(SheetTile tile, RgbImage first, ReadOnlySpan<byte> data, RgbImage? reuse = null)
     {
-        var frame = Png.Load(tile.Path);
+        var frame = Png.Load(tile.Path, data, reuse);
         if (frame.Width != first.Width || frame.Height != first.Height)
             throw new ToolException($"{tile.Path} is {frame.Width}x{frame.Height}; the other frames are {first.Width}x{first.Height}.");
         return frame;
@@ -125,16 +169,22 @@ internal static class ContactSheet
 
     private readonly record struct Layout(Crop Region, int Down, int Up, int TileWidth, int TileHeight);
 
+    /// <summary>The part of each frame to show or compare: the crop, which must be inside the frame, or all of it.</summary>
+    private static Crop Region(RgbImage first, Crop? crop)
+    {
+        var region = crop ?? new Crop(0, 0, first.Width, first.Height);
+        if (region.X < 0 || region.Y < 0 || region.X + region.Width > first.Width || region.Y + region.Height > first.Height)
+            throw new ToolException($"crop {region.X},{region.Y},{region.Width},{region.Height} is outside the {first.Width}x{first.Height} frame.");
+        return region;
+    }
+
     /// <summary>
     /// Shrinks by a whole factor with a box filter, or enlarges small crops by a whole factor (nearest),
     /// so pixels stay crisp and nothing is resampled unevenly.
     /// </summary>
     private static Layout Fit(RgbImage first, Crop? crop, int columns)
     {
-        var region = crop ?? new Crop(0, 0, first.Width, first.Height);
-        if (region.X < 0 || region.Y < 0 || region.X + region.Width > first.Width || region.Y + region.Height > first.Height)
-            throw new ToolException($"crop {region.X},{region.Y},{region.Width},{region.Height} is outside the {first.Width}x{first.Height} frame.");
-
+        var region = Region(first, crop);
         var maxTileWidth = (MaxWidth - (columns - 1) * Gap) / columns;
         int down = 1, up = 1;
         if (region.Width > maxTileWidth)

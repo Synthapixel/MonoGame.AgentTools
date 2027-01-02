@@ -214,24 +214,23 @@ public class ServerTests
 
             var sheet = SheetTools.Make(workspace, after, new SheetOptions { Baseline = "before" });
 
-            Assert.Contains("f1 0.017s same, f2 0.033s diff 0.04%, f3 0.050s diff 0.04%", sheet.Caption, StringComparison.Ordinal);
-            Assert.Contains("1 frames in range were saved only in B", sheet.Caption, StringComparison.Ordinal);
+            Assert.Equal("3 of 4 frames compared, 2 differ: f2-f3 (worst f2, 0.04%); not compared: 1 saved only in B (f4)", sheet.Verdict);
+            Assert.EndsWith("\nf2 0.033s diff 0.04%, f3 0.050s diff 0.04%", sheet.Caption, StringComparison.Ordinal);
             Assert.Contains("Comparison .agenttools/captures/after/sheets/vs-before_", sheet.Caption, StringComparison.Ordinal);
             Assert.Contains("A = before, B = after.", sheet.Caption, StringComparison.Ordinal);
-            var image = Png.Decode(sheet.Image.DecodedData.ToArray());
-            // 64 px frames enlarge 4x (the limit) into 3 columns; one row per shared frame.
-            Assert.Equal((3 * 256 + 2 * 2, 3 * 144 + 2 * 2), (image.Width, image.Height));
-            var changed = ((144 + 2 + 10 * 4) * image.Width + 2 * (256 + 2) + 20 * 4) * 3;
-            Assert.Equal([255, 0, 0], image.Pixels[changed..(changed + 3)]);                  // full red in row 2's diff tile
+            var image = Png.Decode(sheet.Image!.DecodedData.ToArray());
+            // 64 px frames enlarge 4x (the limit) into 3 columns; one row per frame that differs.
+            Assert.Equal((3 * 256 + 2 * 2, 2 * 144 + 2), (image.Width, image.Height));
+            var changed = (10 * 4 * image.Width + 2 * (256 + 2) + 20 * 4) * 3;
+            Assert.Equal([255, 0, 0], image.Pixels[changed..(changed + 3)]);                  // full red in row 1's diff tile
             var faint = changed + (144 + 2) * image.Width * 3;
-            Assert.InRange(image.Pixels[faint], 111, 200);                                    // a dimmer red in row 3
+            Assert.InRange(image.Pixels[faint], 111, 200);                                    // a dimmer red in row 2
             Assert.Equal(0, image.Pixels[faint + 1]);
-            var unchanged = ((144 + 2 + 30 * 4) * image.Width + 2 * (256 + 2) + 40 * 4) * 3;
+            var unchanged = (30 * 4 * image.Width + 2 * (256 + 2) + 40 * 4) * 3;
             Assert.Equal(40 / 3, image.Pixels[unchanged]);                                   // dimmed B elsewhere
 
-            // Fewer saved frames than tiles asked for: the file is named by the tiles drawn, and the caption says so.
-            Assert.Contains("/vs-before_f1-f3_n3.png", sheet.Caption, StringComparison.Ordinal);
-            Assert.Contains("Only 3 saved frames in range, so 3 tiles, not 6.", sheet.Caption, StringComparison.Ordinal);
+            // The file is named by the tiles drawn. A plain sheet says when fewer frames were saved than asked for.
+            Assert.Contains("/vs-before_f2-f3_n2.png", sheet.Caption, StringComparison.Ordinal);
             var single = SheetTools.Make(workspace, after, new SheetOptions());
             Assert.Contains("/sheets/f1-f4_c4_n4.png", single.Caption, StringComparison.Ordinal);
             Assert.Contains("Only 4 saved frames in range, so 4 tiles, not 12.", single.Caption, StringComparison.Ordinal);
@@ -241,15 +240,20 @@ public class ServerTests
             Assert.Throws<ToolException>(() => SheetTools.Make(workspace, after, new SheetOptions { Baseline = "before", Count = 13 }));
 
             // Without diff, rows are A and B only.
-            var plain = Png.Decode(SheetTools.Make(workspace, after, new SheetOptions { Baseline = "before", Diff = false }).Image.DecodedData.ToArray());
+            var plain = Png.Decode(SheetTools.Make(workspace, after, new SheetOptions { Baseline = "before", Diff = false }).Image!.DecodedData.ToArray());
             Assert.Equal(2 * 256 + 2, plain.Width);
 
-            // A HUD over the changed pixel in either capture leaves its area out: the frame counts as the same, shown in blue.
+            // A HUD over the changed pixel in either capture leaves its area out, shown in blue: f2 counts as the
+            // same, and f3 still differs by a pixel outside it.
             File.WriteAllText(Path.Combine(after, "summary.json"), """{ "fps": 60, "hud": { "region": [16, 8, 8, 4] } }""");
+            var third = Path.Combine(after, "frames", "f0003.png");
+            var outside = Png.Load(third);
+            outside.Pixels.AsSpan((20 * 64 + 50) * 3, 3).Fill(255);
+            File.WriteAllBytes(third, Png.Encode(outside));
             var masked = SheetTools.Make(workspace, after, new SheetOptions { Baseline = "before" });
-            Assert.Contains("f2 0.033s same, f3 0.050s same", masked.Caption, StringComparison.Ordinal);
+            Assert.StartsWith("3 of 4 frames compared, 1 differs: f3 (0.04%);", masked.Verdict, StringComparison.Ordinal);
             Assert.Contains("The HUD's area (16,8,8,4, blue) isn't compared.", masked.Caption, StringComparison.Ordinal);
-            var maskedImage = Png.Decode(masked.Image.DecodedData.ToArray());
+            var maskedImage = Png.Decode(masked.Image!.DecodedData.ToArray());
             Assert.Equal([20, 40, 110], maskedImage.Pixels[changed..(changed + 3)]);
             Assert.Equal(40 / 3, maskedImage.Pixels[unchanged]);
         }

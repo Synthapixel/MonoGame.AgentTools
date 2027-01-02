@@ -145,15 +145,28 @@ are enlarged by a whole factor so pixels stay crisp.
 |---|---|---|
 | `capture` | | The capture's name, or a folder |
 | `from`, `to` | the whole capture | Time range in game seconds |
-| `count` | 12 (6 when comparing) | Frames, picked evenly with both ends included; at most 48 (12 when comparing) |
+| `count` | 12 (6 when comparing) | Frames, picked evenly with both ends included, at most 48. When comparing, the most rows to show, at most 12 |
 | `columns` | 4 | Frames per row |
 | `crop` | | `x,y,width,height` in frame pixels |
-| `baseline` | | A capture to compare with |
-| `diff` | on | With `baseline`, show the changed pixels beside A and B; off shows just A and B, larger |
+| `baseline` | | A capture to compare every saved frame with |
+| `diff` | on | With `baseline`, show the changed pixels beside A and B; off shows just A and B, larger, to judge by eye |
 
-With `baseline`, each row is one moment: the baseline (A), this capture (B), and the pixels that changed,
-in red, brighter for larger changes, with the percentage changed. Any changed pixel counts, since the
-same build and arguments draw the same frames. A HUD drawn with `hud` in either capture is left out and
+With `baseline`, every frame saved in both captures is compared, within `from`, `to` and `crop`, so a change
+that lasts one frame is found. The result's first line is the verdict (in `capture`'s result too):
+
+```
+212 frames compared, 3 differ: f63-f65 (worst f64, 2.10%)
+212 frames compared, all identical
+200 of 212 frames compared, those 200 identical; not compared: 12 saved only in A (f201-f212)
+```
+
+Neighboring saved frames are joined into ranges, and after 8 ranges the line says how many more there are. The
+worst frame is the one with the most pixels changed. When every frame is identical the result is only text.
+With `diff` off it always has an image, of evenly spaced frames if nothing changed.
+
+Otherwise the image shows the frames that differ most, in time order. Each row is one moment: the baseline (A),
+this capture (B), and the pixels that changed, in red, brighter for larger changes, with the percentage
+changed. Any changed pixel counts, since the same build and arguments draw the same frames. A HUD drawn with `hud` in either capture is left out and
 shows in blue, since its numbers differ from run to run.
 
 ```
@@ -162,7 +175,8 @@ contact_sheet({ "capture": "slam-heavy", "baseline": "slam-floaty", "from": 0.9,
 
 ![Three rows comparing a floaty and a heavy earth slam, with the changed pixels on the rocks](images/earth-slam-comparison.png)
 
-*A floaty Earth Slam (A) against the shipped one (B). Only the rocks changed.*
+*A floaty Earth Slam (A) against the shipped one (B). Only the rocks changed. (From an earlier version, which
+picked the rows evenly.)*
 
 ### gif
 
