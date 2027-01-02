@@ -171,4 +171,141 @@ public sealed class ComparisonTests : IDisposable
         var error = Assert.Throws<ToolException>(() => Compare(after, new SheetOptions { Baseline = "before" }));
         Assert.Contains("is 32x18; the other frames are 64x36.", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Listed_frames_are_shown_exactly()
+    {
+        var folder = Capture("run", Enumerable.Range(1, 30).Select(i => i * 5));
+
+        var sheet = Compare(folder, new SheetOptions { Frames = "5, 45,60,100,45" });
+        Compare(folder, new SheetOptions { Frames = "5,40,60,100" });
+
+        Assert.Null(sheet.Verdict);
+        Assert.EndsWith("4 per row: f5 0.083s, f45 0.750s, f60 1.000s, f100 1.667s", sheet.Caption, StringComparison.Ordinal);
+        // The same ends and count, but another choice, so another file.
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(folder, "sheets")).Length);
+    }
+
+    [Fact]
+    public void Listed_frames_that_cannot_be_shown_are_errors()
+    {
+        Capture("before", Enumerable.Range(1, 30));
+        var folder = Capture("run", Enumerable.Range(1, 30).Select(i => i * 5));
+        string Error(SheetOptions options) => Assert.Throws<ToolException>(() => Compare(folder, options)).Message;
+
+        Assert.Equal("run didn't save f2 (nearest: f5), f47 (nearest: f45 and f50), f200 (nearest: f150).", Error(new SheetOptions { Frames = "2,5,47,200" }));
+        Assert.Equal("run didn't save f200 (nearest: f150).", Error(new SheetOptions { Frames = "5:200" }));
+        Assert.Equal("before didn't save f45 (nearest: f30).", Error(new SheetOptions { Frames = "5,45", Baseline = "before" }));
+        const string either = "frames picks the exact frames, so leave out from, to and count.";
+        Assert.Equal(either, Error(new SheetOptions { Frames = "5", From = 0 }));
+        Assert.Equal(either, Error(new SheetOptions { Frames = "5", To = 1 }));
+        Assert.Equal(either, Error(new SheetOptions { Frames = "5:10", Count = 1 }));
+        foreach (var bad in new[] { "all", "every:10", "5:", ":5", "5:10:15", "0" })
+            Assert.Equal($"frames expects frame numbers such as '5,45', or pairs such as '15:75'; got '{bad}'.", Error(new SheetOptions { Frames = bad }));
+        Assert.Equal("Without a baseline, frames takes either numbers, for a sheet, or pairs such as '15:75', for a comparison; not both.", Error(new SheetOptions { Frames = "5,10:15" }));
+        Assert.Equal("frames pairs f10 with itself; without a baseline a pair needs two different frames.", Error(new SheetOptions { Frames = "5:10,10:10" }));
+        Assert.Equal("frames must list 1 to 48 frames, got 0.", Error(new SheetOptions { Frames = "" }));
+        Assert.Equal("frames must list 1 to 48 frames, got 49.", Error(new SheetOptions { Frames = string.Join(',', Enumerable.Range(1, 49)) }));
+        Assert.Equal("frames must list 1 to 12 rows when comparing, got 13.", Error(new SheetOptions { Frames = string.Join(',', Enumerable.Range(1, 13)), Baseline = "before" }));
+        Assert.Equal("frames must list 1 to 12 rows when comparing, got 13.", Error(new SheetOptions { Frames = string.Join(',', Enumerable.Range(1, 13).Select(i => $"{i}:50")) }));
+    }
+
+    [Fact]
+    public void Listed_frames_are_the_rows_of_a_comparison_even_if_identical()
+    {
+        Capture("before", Enumerable.Range(1, 30));
+        var same = Capture("same", Enumerable.Range(1, 30));
+        var after = Capture("after", Enumerable.Range(1, 30), f => f == 17 ? (20, 10, 1, 1) : null);
+
+        var identical = Compare(same, new SheetOptions { Baseline = "before", Frames = "5,20" });
+        var elsewhere = Compare(after, new SheetOptions { Baseline = "before", Frames = "5,20" });
+
+        Assert.Equal("30 frames compared, all identical", identical.Verdict);
+        Assert.NotNull(identical.Image);
+        // The frame that differs isn't shown, but the verdict still covers it.
+        Assert.Equal("30 frames compared, 1 differs: f17 (0.04%)", elsewhere.Verdict);
+        Assert.EndsWith("\nf5 0.083s same, f20 0.333s same", elsewhere.Caption, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pairs_compare_frames_of_one_capture()
+    {
+        // A block that moves until f50, and is back where it started at f75.
+        var folder = Capture("run", Enumerable.Range(1, 80), f => (f >= 75 ? 15 : Math.Min(f, 50), 20, 2, 2));
+
+        var sheet = Compare(folder, new SheetOptions { Frames = "15:75,20:50,50:55" });
+        var still = Compare(folder, new SheetOptions { Frames = "50:55" });
+        var cropped = Compare(folder, new SheetOptions { Frames = "20:50", Crop = "0,0,20,10" });
+
+        Assert.Equal("3 pairs compared, 1 differs: f20:f50 (0.35%)", sheet.Verdict);
+        Assert.EndsWith("\nf15:f75 0.250s:1.250s same, f20:f50 0.333s:0.833s diff 0.35%, f50:f55 0.833s:0.917s same", sheet.Caption, StringComparison.Ordinal);
+        Assert.Equal((3 * 256 + 2 * 2, 3 * 144 + 2 * 2), Size(sheet));
+        // Named frames are shown even if identical.
+        Assert.Equal("1 pair compared, all identical", still.Verdict);
+        Assert.Equal((3 * 256 + 2 * 2, 144), Size(still));
+        Assert.Equal((2 * 256 + 2, 144), Size(Compare(folder, new SheetOptions { Frames = "50:55", Diff = false })));
+        Assert.Equal("1 pair compared, all identical", cropped.Verdict);
+
+        // The HUD's area is left out, and covering the whole crop leaves nothing to compare.
+        File.WriteAllText(Path.Combine(folder, "summary.json"), """{ "fps": 60, "hud": { "region": [0, 16, 64, 10] } }""");
+        var masked = Compare(folder, new SheetOptions { Frames = "20:50" });
+        Assert.Equal("1 pair compared, all identical", masked.Verdict);
+        Assert.Contains("The HUD's area (0,16,64,10, blue) isn't compared.", masked.Caption, StringComparison.Ordinal);
+        Assert.Throws<ToolException>(() => Compare(folder, new SheetOptions { Frames = "20:50", Crop = "0,18,20,5" }));
+
+        static (int, int) Size(SheetTools.Sheet sheet)
+        {
+            var image = Png.Decode(sheet.Image!.DecodedData.ToArray());
+            return (image.Width, image.Height);
+        }
+    }
+
+    [Fact]
+    public void Pairs_with_a_baseline_take_A_from_it()
+    {
+        // The same one-frame event, three frames later; f50 is saved only in the longer baseline.
+        Capture("before", Enumerable.Range(1, 50), f => f == 10 ? (20, 10, 2, 2) : null);
+        var after = Capture("after", Enumerable.Range(1, 40), f => f == 13 ? (20, 10, 2, 2) : null);
+
+        var sheet = Compare(after, new SheetOptions { Baseline = "before", Frames = "10:13,10,50:40" });
+
+        Assert.Equal("40 of 50 frames compared, 2 differ: f10, f13 (worst f10, 0.17%); not compared: 10 saved only in A (f41-f50)", sheet.Verdict);
+        Assert.EndsWith("\nf10:f13 0.167s:0.217s same, f10 0.167s diff 0.17%, f50:f40 0.833s:0.667s same", sheet.Caption, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("5,45", null, null)]
+    [InlineData("5,45", "every:5", null)]
+    [InlineData("5,45", "5,45,60", null)]
+    [InlineData("5,45", "every:10", "save 'every:10' leaves out frames that sheet.frames asks for: f5, f45. Save them too, or ask for others.")]
+    [InlineData("10:45,20:10", "every:10", "save 'every:10' leaves out frames that sheet.frames asks for: f45. Save them too, or ask for others.")]
+    [InlineData("45:10", "every:10", "save 'every:10' leaves out frames that sheet.frames asks for: f45. Save them too, or ask for others.")]
+    [InlineData("5,45", "none", "save 'none' leaves out frames that sheet.frames asks for: f5, f45. Save them too, or ask for others.")]
+    [InlineData("5,45", "most", "save expects a positive integer, got 'most'.")]
+    public async Task A_run_that_would_not_save_the_listed_frames_fails_before_it_starts(string frames, string? save, string? expected)
+    {
+        var options = new SheetOptions { Frames = frames };
+        if (expected is null)
+        {
+            SheetTools.CheckFrames(_workspace, options, save, baseline: null);
+            return;
+        }
+        var project = """<Project><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><PackageReference Include="Synthapixel.MonoGame.AgentTools" /></ItemGroup></Project>""";
+        File.WriteAllText(Path.Combine(_root, "Game.csproj"), project);
+
+        // The project can't be built, so this error can only come from before the build.
+        var error = await Assert.ThrowsAsync<ToolException>(() => new GameTools(_workspace).Capture(save: save, sheet: options, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(expected, error.Message);
+    }
+
+    [Fact]
+    public void A_baseline_without_the_listed_frames_fails_before_the_run()
+    {
+        var baseline = Capture("before", [10, 20]);
+        void Check(string frames) => SheetTools.CheckFrames(_workspace, new SheetOptions { Frames = frames, Baseline = "before" }, save: "every:5", baseline);
+
+        Check("10:15,20");   // only the run needs f15
+        Assert.Equal("before didn't save f15 (nearest: f10 and f20).", Assert.Throws<ToolException>(() => Check("10,15")).Message);
+    }
 }

@@ -20,8 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Shared with the library: the MonoGame-free part of the HUD font, for labels. -->
+    <!-- Shared with the library: the MonoGame-free part of the HUD font, for labels, and how save is read, to check a sheet's frames against it. -->
     <Compile Include="..\Synthapixel.MonoGame.AgentTools\Hud\PixelFont.cs" Link="Imaging\PixelFont.cs" />
+    <Compile Include="..\Synthapixel.MonoGame.AgentTools\FrameSelection.cs" Link="Games\FrameSelection.cs" />
     <EmbeddedResource Include="..\Synthapixel.MonoGame.AgentTools\Hud\Fonts\ProggyClean.txt" LogicalName="Synthapixel.MonoGame.AgentTools.Hud.Fonts.ProggyClean.txt" />
     <EmbeddedResource Include="Guide\*.md" LogicalName="Synthapixel.MonoGame.AgentTools.Mcp.Guide.%(Filename)%(Extension)" />
   </ItemGroup>

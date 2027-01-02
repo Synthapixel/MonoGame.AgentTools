@@ -585,6 +585,10 @@ one small package beats one per runtime.
   whole factors (box filter) or enlarge small crops up to 4x (nearest), so pixels stay crisp, and sheets
   stay within 1,568 px wide, the long edge Claude keeps without downscaling. Labels use the HUD's font, whose
   MonoGame-free half (`PixelFont.cs`) is compiled into both packages.
+- **`frames` lists exact frames**, for a scripted run whose moments are known from its input. It replaces
+  `from`, `to` and `count`: given together they're an error, since either reading would be a guess. A frame
+  that wasn't saved is an error too, naming the nearest ones, because a substitute could pass for the moment
+  asked for.
 - **Framing is the game's job.** `crop` is a manual zoom for detail, not automatic: a crop loses what the
   player sees around the subject, and a subject that's too small in frame is fixed by the game's camera,
   as an editor's Frame Selected does. Cropping to the pixels that change was rejected: it has no engine
@@ -607,8 +611,8 @@ one small package beats one per runtime.
   frames at 1280x720 take about 0.2 s when identical and under 4 s when all differ, on 8 logical processors.
 - **The rows are the frames with the most pixels changed**, in time order, and `count` is the most to show.
   This is a judgment: a change that builds up gives neighboring rows near its peak, and the ranges in the text
-  show its extent. Evenly spaced rows, or one per range, would show more of a long change but can leave out
-  the largest.
+  show its extent. `frames` picks the rows by hand, and the verdict still covers every frame. Evenly spaced
+  rows, or one per range, would show more of a long change but can leave out the largest.
 - **No image when nothing changed**, as Playwright attaches its images only when a comparison fails: an image of
   identical frames costs tokens and says nothing more. `diff: false` asks to judge A and B by eye, so it
   always returns one (also a judgment).
@@ -621,6 +625,14 @@ one small package beats one per runtime.
   excludes it. The tools' HUD is left out automatically: the union of both captures' HUD regions isn't
   compared or counted and shows dark blue in the diff tile, as Playwright's `mask` and Percy's and
   Chromatic's ignore regions do.
+- **A pair, `15:75`, compares two different frames**: of one run (is the picture after a reset the one at the
+  start, has it stopped moving), or with a baseline, its frame 15 and this capture's 75, for an event that
+  moved. It's an entry in `frames` rather than an option of its own, so several pairs fit in one call and the rows,
+  crop and HUD work as in any comparison. Numbers and pairs don't mix without a baseline, since numbers ask for a
+  sheet and pairs for a comparison. With one, the first line still covers every frame by number and each
+  pair's result is on its row: a second verdict beside it could be mistaken for the first.
+- **Frames asked for by number are always shown**, even if identical: the picture confirms they hold the moment
+  meant, since two frames of the wrong moment can match too (a judgment).
 - **Numbers aren't diffed:** the agent reads both summaries and decides which fields matter for the change.
   A run's own baseline is never pruned, and a capture can't replace the baseline it's compared with.
 - **`diff`** is on by default in sheets, where the agent reads it, and off in GIFs, for people, who judge

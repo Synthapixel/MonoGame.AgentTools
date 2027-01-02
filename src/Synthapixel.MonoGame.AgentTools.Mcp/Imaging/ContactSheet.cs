@@ -85,6 +85,7 @@ internal static class ContactSheet
         ArgumentOutOfRangeException.ThrowIfZero(pairs.Count);
         var columns = diff ? 3 : 2;
         var first = Png.Load(pairs[0].A.Path);
+        Region(first, crop, ignore);
         var layout = Fit(first, crop, columns);
         var sheet = new RgbImage(columns * layout.TileWidth + (columns - 1) * Gap, pairs.Count * layout.TileHeight + (pairs.Count - 1) * Gap);
         var change = new byte[layout.Region.Width * layout.Region.Height];
@@ -117,9 +118,7 @@ internal static class ContactSheet
     {
         ArgumentOutOfRangeException.ThrowIfZero(pairs.Count);
         var first = Png.Load(pairs[0].A.Path);
-        var region = Region(first, crop);
-        if (ignore is { } skip && skip.Contains(region.X, region.Y) && skip.Contains(region.X + region.Width - 1, region.Y + region.Height - 1))
-            throw new ToolException("The HUD covers the whole crop, so there's nothing to compare.");
+        var region = Region(first, crop, ignore);
 
         var changed = new double[pairs.Count];
         var workers = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 8) };
@@ -169,12 +168,17 @@ internal static class ContactSheet
 
     private readonly record struct Layout(Crop Region, int Down, int Up, int TileWidth, int TileHeight);
 
-    /// <summary>The part of each frame to show or compare: the crop, which must be inside the frame, or all of it.</summary>
-    private static Crop Region(RgbImage first, Crop? crop)
+    /// <summary>
+    /// The part of each frame to show or compare: the crop, which must be inside the frame, or all of it. An
+    /// <paramref name="ignore"/> that leaves nothing to compare is an error, not "identical".
+    /// </summary>
+    private static Crop Region(RgbImage first, Crop? crop, Crop? ignore = null)
     {
         var region = crop ?? new Crop(0, 0, first.Width, first.Height);
         if (region.X < 0 || region.Y < 0 || region.X + region.Width > first.Width || region.Y + region.Height > first.Height)
             throw new ToolException($"crop {region.X},{region.Y},{region.Width},{region.Height} is outside the {first.Width}x{first.Height} frame.");
+        if (ignore is { } skip && skip.Contains(region.X, region.Y) && skip.Contains(region.X + region.Width - 1, region.Y + region.Height - 1))
+            throw new ToolException("The HUD covers the whole crop, so there's nothing to compare.");
         return region;
     }
 

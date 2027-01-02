@@ -96,7 +96,7 @@ rejected option comes back naming the parameter.
 | `hud` | off | Draw the HUD into the frames, as you see it in play. Its numbers are wall-clock measurements, so its area differs between runs; comparisons leave it out |
 | `sound` | off | Play the game's sound on your speakers; otherwise the run is [silent](capture.md#sound) |
 | `gameArgs` | | Your game's own command-line flags, such as a scene or camera |
-| `sheet` | 12 frames | The contact sheet: `from`, `to`, `count`, `columns`, `crop`, `baseline`, `diff` |
+| `sheet` | 12 frames | The contact sheet: `from`, `to`, `count`, `frames`, `columns`, `crop`, `baseline`, `diff` |
 | `name` | `<game>-<time>` | Output folder; only for a capture to keep for good |
 | `detail` | `brief` | `brief`: one line per check. `full`: `summary.json` itself |
 | `configuration` | `Debug` | Build configuration; others need `AgentToolsEnabled` |
@@ -141,15 +141,21 @@ Makes another sheet from a capture's saved frames without running the game again
 an effect after looking at the first sheet. Tiles are labeled with frame number and game time; small crops
 are enlarged by a whole factor so pixels stay crisp.
 
+Evenly spaced frames can miss the ones that matter in a scripted run, just before and after an input.
+`frames` shows exactly the ones listed, in that order. A frame that wasn't
+saved is an error that names the nearest saved ones. `capture` takes it in `sheet`, and fails before running
+the game if `save` leaves out a listed frame or the baseline didn't save it.
+
 | Option | Default | |
 |---|---|---|
 | `capture` | | The capture's name, or a folder |
 | `from`, `to` | the whole capture | Time range in game seconds |
 | `count` | 12 (6 when comparing) | Frames, picked evenly with both ends included, at most 48. When comparing, the most rows to show, at most 12 |
+| `frames` | | Exact frames, such as `5,45,60,100`, or pairs to compare, such as `15:75`, instead of `from`, `to` and `count`; at most 48 (12 when comparing) |
 | `columns` | 4 | Frames per row |
 | `crop` | | `x,y,width,height` in frame pixels |
 | `baseline` | | A capture to compare every saved frame with |
-| `diff` | on | With `baseline`, show the changed pixels beside A and B; off shows just A and B, larger, to judge by eye |
+| `diff` | on | When comparing, show the changed pixels beside A and B; off shows just A and B, larger, to judge by eye |
 
 With `baseline`, every frame saved in both captures is compared, within `from`, `to` and `crop`, so a change
 that lasts one frame is found. The result's first line is the verdict (in `capture`'s result too):
@@ -162,14 +168,29 @@ that lasts one frame is found. The result's first line is the verdict (in `captu
 
 Neighboring saved frames are joined into ranges, and after 8 ranges the line says how many more there are. The
 worst frame is the one with the most pixels changed. When every frame is identical the result is only text.
-With `diff` off it always has an image, of evenly spaced frames if nothing changed.
+With `diff` off it always has an image, of evenly spaced frames if nothing changed. With `frames`, the rows are
+the listed frames, identical or not, and the first line still covers every saved frame.
 
 Otherwise the image shows the frames that differ most, in time order. Each row is one moment: the baseline (A),
 this capture (B), and the pixels that changed, in red, brighter for larger changes, with the percentage
 changed. Any changed pixel counts, since the same build and arguments draw the same frames. A HUD drawn with `hud` in either capture is left out and
 shows in blue, since its numbers differ from run to run.
 
+A pair in `frames` compares two different frames. Without a baseline both come from this capture, to check
+that a reset gives the picture it started with (`15:75`), or that something has stopped moving (`50:55`). Each pair
+is a row like the ones above, shown even if identical, and the first line says which differ:
+
 ```
+2 pairs compared, 1 differs: f50:f55 (0.03%)
+```
+
+Numbers and pairs can't be mixed there. With `baseline`, they can: `15:75` is the baseline's frame 15 beside
+this capture's 75, for an event that moved, and a number is the same frame from both. The first line still
+compares every frame by number, and each pair's result is listed with the rows.
+
+```
+contact_sheet({ "capture": "slam-heavy", "frames": "5,45,60,100" })
+contact_sheet({ "capture": "slam-heavy", "frames": "15:75,50:55" })
 contact_sheet({ "capture": "slam-heavy", "baseline": "slam-floaty", "from": 0.9, "to": 1.6, "count": 3, "crop": "240,40,800,600" })
 ```
 

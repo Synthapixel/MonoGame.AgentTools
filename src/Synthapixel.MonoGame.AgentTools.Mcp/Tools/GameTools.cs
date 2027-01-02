@@ -62,7 +62,7 @@ internal sealed class GameTools(Workspace workspace)
         brief reading of summary.json (warm-up gates, frame-time percentiles, allocations, GC, memory growth, JIT,
         render metrics, hitches, custom metrics; detail 'full' returns the JSON itself) and a contact sheet of saved
         frames, labeled with frame number and game time: 12 frames across the run by default, or the time range,
-        count and crop given in sheet, or a comparison of every saved frame with a baseline capture (sheet.baseline).
+        count, exact frames and crop given in sheet, or a comparison of every saved frame with a baseline capture (sheet.baseline).
         Frames run back to back, so take performance numbers from profile instead. Output is saved under
         .agenttools/captures; contact_sheet and gif make more from it without re-running.
         """)]
@@ -80,7 +80,7 @@ internal sealed class GameTools(Workspace workspace)
         [Description(HudDescription)] bool hud = false,
         [Description(SoundDescription)] bool sound = false,
         [Description(GameArgsDescription)] string[]? gameArgs = null,
-        [Description("The contact sheet to return: time range, frame count, columns and crop. Default: 12 frames across the whole run.")]
+        [Description("The contact sheet to return: time range and frame count, or exact frames; columns and crop. Default: 12 frames across the whole run.")]
         SheetOptions? sheet = null,
         [Description(NameDescription)] string? name = null,
         [Description(DetailDescription)] string detail = "brief",
@@ -156,6 +156,8 @@ internal sealed class GameTools(Workspace workspace)
         var baseline = sheet?.Baseline is { } compared ? workspace.ResolveCapture(compared) : null;
         if (baseline is not null && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseline)), folder, StringComparison.OrdinalIgnoreCase))
             throw new ToolException("sheet.baseline is the capture being replaced; give this capture another name.");
+        if (sheet is not null)
+            SheetTools.CheckFrames(workspace, sheet, save, baseline);
         var replay = ReplayInputs.Resolve(workspace, input, timing);
 
         framework = await game.ChooseFrameworkAsync(configuration, framework, cancellationToken).ConfigureAwait(false);
