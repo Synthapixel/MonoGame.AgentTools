@@ -122,15 +122,15 @@ it compares every frame saved in two captures, says which differ, and shows the 
 row is the same frame from both and every pixel that changed, in red, brighter for larger changes. If nothing
 changed, it says so and returns no image. Captures are deterministic, so any red is a real difference. Here the
 crack's edges were made harder: A is before, with soft edges, and B is after. Only the crack changed,
-and the red shows where, even in the first jolt, where A and B look alike at a glance. You see the same
-comparison as a [side-by-side GIF](#gifs).
+and the red shows where. The agent asks for three moments by number: the first jolt, the eruption and
+the aftermath. You see the same comparison as a [side-by-side GIF](#gifs).
 
 **Prompt:** *"Compare the crack before and after you made its edges harder."*<br>
-**Agent:** `contact_sheet({ "capture": "slam-edge-hard", "baseline": "slam-edge-soft", "from": 0.1, "to": 1.5, "count": 3, "crop": "390,190,500,375" })`
+**Agent:** `contact_sheet({ "capture": "slam-edge-hard", "baseline": "slam-edge-soft", "frames": "6,48,90", "crop": "390,190,500,375" })`
 
 <p align="center">
   <img src="docs/images/earth-slam-crack-comparison.png" alt="Three rows at 0.1, 0.8 and 1.5 seconds: the crack with soft edges, the same crack with hard edges, and the changed pixels in red, only on the crack"><br>
-  <em>Each row is A, B, then their changed pixels. (From an earlier version, which picked the rows evenly.)</em>
+  <em>Each row is A, B, then their changed pixels.</em>
 </p>
 
 ### Playing the Game

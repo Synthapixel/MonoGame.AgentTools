@@ -191,13 +191,12 @@ compares every frame by number, and each pair's result is listed with the rows.
 ```
 contact_sheet({ "capture": "slam-heavy", "frames": "5,45,60,100" })
 contact_sheet({ "capture": "slam-heavy", "frames": "15:75,50:55" })
-contact_sheet({ "capture": "slam-heavy", "baseline": "slam-floaty", "from": 0.9, "to": 1.6, "count": 3, "crop": "240,40,800,600" })
+contact_sheet({ "capture": "slam-heavy", "baseline": "slam-floaty", "frames": "54,75,96", "crop": "240,40,800,600" })
 ```
 
 ![Three rows comparing a floaty and a heavy earth slam, with the changed pixels on the rocks](images/earth-slam-comparison.png)
 
-*A floaty Earth Slam (A) against the shipped one (B). Only the rocks changed. (From an earlier version, which
-picked the rows evenly.)*
+*A floaty Earth Slam (A) against the shipped one (B). Only the rocks changed.*
 
 ### gif
 
