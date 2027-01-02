@@ -40,7 +40,8 @@ any you didn't make.
 - `error.txt`: only when the capture failed.
 
 To see a moment more closely, call contact_sheet with a time range and crop instead of capturing again.
-To compare with a baseline capture, pass `sheet: { baseline: "<name>" }` (see topic contact-sheets).
+To compare with a baseline capture, pass `sheet: { baseline: "<name>" }`: every saved frame is compared and the result's first line says
+which differ (see topic contact-sheets).
 
 `hud: true` draws the HUD into the frames, as the user sees it in play: to look at it, or to reproduce
 what the user describes with it on. Its numbers are wall-clock measurements, so summary.json's

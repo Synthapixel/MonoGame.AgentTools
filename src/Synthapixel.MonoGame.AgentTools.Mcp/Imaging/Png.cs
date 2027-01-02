@@ -29,11 +29,14 @@ internal static class Png
     private static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private static readonly uint[] CrcTable = CreateCrcTable();
 
-    public static RgbImage Load(string path)
+    public static RgbImage Load(string path) => Load(path, File.ReadAllBytes(path));
+
+    /// <summary>Decodes a file already read (errors name its path), into <paramref name="reuse"/> if that's the same size.</summary>
+    public static RgbImage Load(string path, ReadOnlySpan<byte> data, RgbImage? reuse = null)
     {
         try
         {
-            return Decode(File.ReadAllBytes(path));
+            return Decode(data, reuse);
         }
         catch (InvalidDataException e)
         {
@@ -41,13 +44,13 @@ internal static class Png
         }
     }
 
-    public static RgbImage Decode(ReadOnlySpan<byte> data)
+    public static RgbImage Decode(ReadOnlySpan<byte> data, RgbImage? reuse = null)
     {
         if (!data.StartsWith(Signature))
             throw new InvalidDataException("not a PNG file.");
 
         int width = 0, height = 0, channels = 0;
-        using var compressed = new MemoryStream();
+        using var compressed = new MemoryStream(data.Length);
         var position = Signature.Length;
         while (position + 8 <= data.Length)
         {
@@ -80,18 +83,16 @@ internal static class Png
             throw new InvalidDataException("missing IHDR.");
 
         var stride = width * channels;
-        var raw = new byte[(stride + 1) * height];
         compressed.Position = 0;
-        using (var zlib = new ZLibStream(compressed, CompressionMode.Decompress))
-            zlib.ReadExactly(raw);
-
-        var image = new RgbImage(width, height);
+        using var zlib = new ZLibStream(compressed, CompressionMode.Decompress);
+        var row = new byte[stride + 1];   // a row at a time, so the frame isn't held twice
+        var image = reuse?.Width == width && reuse.Height == height ? reuse : new RgbImage(width, height);
         var previous = new byte[stride];
         var current = new byte[stride];
         for (int y = 0; y < height; ++y)
         {
-            var row = raw.AsSpan(y * (stride + 1), stride + 1);
-            Unfilter(row[0], row[1..], previous, current, channels);
+            zlib.ReadExactly(row);
+            Unfilter(row[0], row.AsSpan(1), previous, current, channels);
             var output = image.Pixels.AsSpan(y * width * 3, width * 3);
             for (int x = 0; x < width; ++x)
             {
@@ -104,22 +105,32 @@ internal static class Png
         return image;
     }
 
+    /// <summary>Undoes a row's filter. One loop per filter, not a choice per byte: comparing captures decodes hundreds of frames.</summary>
     private static void Unfilter(byte filter, ReadOnlySpan<byte> source, ReadOnlySpan<byte> above, Span<byte> output, int bpp)
     {
-        for (int i = 0; i < source.Length; ++i)
+        source.CopyTo(output);
+        switch (filter)
         {
-            int a = i >= bpp ? output[i - bpp] : 0;
-            int b = above[i];
-            int c = i >= bpp ? above[i - bpp] : 0;
-            output[i] = (byte)(source[i] + filter switch
-            {
-                0 => 0,
-                1 => a,
-                2 => b,
-                3 => (a + b) / 2,
-                4 => Paeth(a, b, c),
-                _ => throw new InvalidDataException($"unknown filter type {filter}."),
-            });
+            case 0:
+                break;
+            case 1:
+                for (int i = bpp; i < output.Length; ++i)
+                    output[i] += output[i - bpp];
+                break;
+            case 2:
+                for (int i = 0; i < output.Length; ++i)
+                    output[i] += above[i];
+                break;
+            case 3:
+                for (int i = 0; i < output.Length; ++i)
+                    output[i] += (byte)(((i >= bpp ? output[i - bpp] : 0) + above[i]) / 2);
+                break;
+            case 4:
+                for (int i = 0; i < output.Length; ++i)
+                    output[i] += (byte)(i >= bpp ? Paeth(output[i - bpp], above[i], above[i - bpp]) : above[i]);
+                break;
+            default:
+                throw new InvalidDataException($"unknown filter type {filter}.");
         }
     }
 

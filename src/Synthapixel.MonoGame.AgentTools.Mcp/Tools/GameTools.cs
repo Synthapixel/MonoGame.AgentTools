@@ -62,7 +62,7 @@ internal sealed class GameTools(Workspace workspace)
         brief reading of summary.json (warm-up gates, frame-time percentiles, allocations, GC, memory growth, JIT,
         render metrics, hitches, custom metrics; detail 'full' returns the JSON itself) and a contact sheet of saved
         frames, labeled with frame number and game time: 12 frames across the run by default, or the time range,
-        count and crop given in sheet, or a frame-by-frame comparison with a baseline capture (sheet.baseline).
+        count, exact frames and crop given in sheet, or a comparison of every saved frame with a baseline capture (sheet.baseline).
         Frames run back to back, so take performance numbers from profile instead. Output is saved under
         .agenttools/captures; contact_sheet and gif make more from it without re-running.
         """)]
@@ -80,7 +80,7 @@ internal sealed class GameTools(Workspace workspace)
         [Description(HudDescription)] bool hud = false,
         [Description(SoundDescription)] bool sound = false,
         [Description(GameArgsDescription)] string[]? gameArgs = null,
-        [Description("The contact sheet to return: time range, frame count, columns and crop. Default: 12 frames across the whole run.")]
+        [Description("The contact sheet to return: time range and frame count, or exact frames; columns and crop. Default: 12 frames across the whole run.")]
         SheetOptions? sheet = null,
         [Description(NameDescription)] string? name = null,
         [Description(DetailDescription)] string detail = "brief",
@@ -156,6 +156,8 @@ internal sealed class GameTools(Workspace workspace)
         var baseline = sheet?.Baseline is { } compared ? workspace.ResolveCapture(compared) : null;
         if (baseline is not null && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseline)), folder, StringComparison.OrdinalIgnoreCase))
             throw new ToolException("sheet.baseline is the capture being replaced; give this capture another name.");
+        if (sheet is not null)
+            SheetTools.CheckFrames(workspace, sheet, save, baseline);
         var replay = ReplayInputs.Resolve(workspace, input, timing);
 
         framework = await game.ChooseFrameworkAsync(configuration, framework, cancellationToken).ConfigureAwait(false);
@@ -197,12 +199,10 @@ internal sealed class GameTools(Workspace workspace)
 
         var summary = await File.ReadAllTextAsync(summaryPath, cancellationToken).ConfigureAwait(false);
         var text = new StringBuilder().Append(CultureInfo.InvariantCulture, $"{kind.Done} {built} to {workspace.Display(output)}\n");
-        ContentBlock image;
+        ContentBlock? image;
         if (SheetTools.SavedFrames(Path.Combine(output, "frames"), fps: 60).Count > 0)
         {
-            var made = SheetTools.Make(workspace, output, sheet ?? new SheetOptions());
-            text.Append(made.Caption).Append('\n');
-            image = made.Image;
+            image = AddSheet(workspace, output, sheet ?? new SheetOptions(), text);
         }
         else
         {
@@ -218,7 +218,30 @@ internal sealed class GameTools(Workspace workspace)
             text.Append(CaptureBrief.Format(summary)).Append("summary.json and frames.csv (every frame) are in the run's folder; detail 'full' returns the summary.\n");
         if (workspace.KeptNote() is { } kept)
             text.Append(full ? "\n" : "").Append(kept).Append('\n');
-        return new CallToolResult { Content = [new TextContentBlock { Text = text.ToString() }, image] };
+        var content = new TextContentBlock { Text = text.ToString() };
+        return new CallToolResult { Content = image is null ? [content] : [content, image] };
+    }
+
+    /// <summary>
+    /// Adds a finished run's sheet to its result. Sheet options that don't fit what the run saved (a frame past its
+    /// end, a baseline at another fps) cost only the sheet: the run is done and its other results are good.
+    /// </summary>
+    internal static ImageContentBlock? AddSheet(Workspace workspace, string output, SheetOptions sheet, StringBuilder text)
+    {
+        SheetTools.Sheet made;
+        try
+        {
+            made = SheetTools.Make(workspace, output, sheet);
+        }
+        catch (ToolException e)
+        {
+            text.Insert(0, $"No sheet: {e.Message}\n").Append("The run itself finished; contact_sheet makes a sheet from it without re-running.\n");
+            return null;
+        }
+        if (made.Verdict is not null)
+            text.Insert(0, made.Verdict + "\n");
+        text.Append(made.Caption).Append('\n');
+        return made.Image;
     }
 
     private static string SheetCaption(string summaryJson, string folder)
