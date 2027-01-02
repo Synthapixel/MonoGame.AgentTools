@@ -1,3 +1,4 @@
+using System.Text;
 using ModelContextProtocol.Protocol;
 using Synthapixel.MonoGame.AgentTools.Mcp.Imaging;
 using Synthapixel.MonoGame.AgentTools.Mcp.Tools;
@@ -271,6 +272,41 @@ public sealed class ComparisonTests : IDisposable
 
         Assert.Equal("40 of 50 frames compared, 2 differ: f10, f13 (worst f10, 0.17%); not compared: 10 saved only in A (f41-f50)", sheet.Verdict);
         Assert.EndsWith("\nf10:f13 0.167s:0.217s same, f10 0.167s diff 0.17%, f50:f40 0.833s:0.667s same", sheet.Caption, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pairs_with_a_baseline_need_no_frame_number_saved_in_both()
+    {
+        var before = Capture("before", [15, 20]);
+        var after = Capture("after", [75, 80], f => f == 80 ? (20, 10, 2, 2) : null);
+        var options = new SheetOptions { Baseline = "before", Frames = "15:75,20:80" };
+
+        SheetTools.CheckFrames(_workspace, options, save: "75,80", before);
+        var sheet = Compare(after, options);
+
+        Assert.Equal("2 pairs compared, 1 differs: f20:f80 (0.17%)", sheet.Verdict);
+        Assert.Contains(" A = before, B = after. ", sheet.Caption, StringComparison.Ordinal);
+        Assert.EndsWith("\nf15:f75 0.250s:1.250s same, f20:f80 0.333s:1.333s diff 0.17%", sheet.Caption, StringComparison.Ordinal);
+        Assert.NotNull(sheet.Image);
+        Assert.Throws<ToolException>(() => Compare(after, new SheetOptions { Baseline = "before" }));
+    }
+
+    [Fact]
+    public void A_sheet_that_cannot_be_made_leaves_the_finished_run_its_results()
+    {
+        Capture("slower", [1, 2], summary: """{ "fps": 30 }""");
+        var run = Capture("run", Enumerable.Range(1, 60));
+        (string Text, bool Image) Result(SheetOptions options)
+        {
+            var text = new StringBuilder("Captured Game to run\n");
+            var image = GameTools.AddSheet(_workspace, run, options, text);
+            return (text.ToString(), image is not null);
+        }
+
+        const string rest = "\nCaptured Game to run\nThe run itself finished; contact_sheet makes a sheet from it without re-running.\n";
+        Assert.Equal(("No sheet: run didn't save f500 (nearest: f60)." + rest, false), Result(new SheetOptions { Frames = "5,500" }));
+        Assert.Equal(("No sheet: The captures ran at 30 and 60 fps, so the same frame number isn't the same moment." + rest, false), Result(new SheetOptions { Baseline = "slower" }));
+        Assert.True(Result(new SheetOptions { Frames = "5,60" }).Image);
     }
 
     [Theory]

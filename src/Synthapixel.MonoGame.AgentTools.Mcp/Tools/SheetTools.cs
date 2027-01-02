@@ -190,12 +190,15 @@ internal sealed partial class SheetTools(Workspace workspace)
         var rows = frames.Select(p => (A: saved[p.A], B: saved[p.B])).ToList();
         var (text, image, changed) = DrawRows(workspace, folder, "pairs", rows, options, region, hud, frames,
             $"Pairs of frames from {workspace.DisplayCapture(folder)}, A:B. ", "Any changed pixel counts.", lead: "");
+        return new Sheet(PairVerdict(frames, changed), text, image);
+    }
 
+    private static string PairVerdict(FramePair[] frames, double[] changed)
+    {
         var differing = Enumerable.Range(0, frames.Length).Where(i => changed[i] > 0).Select(i => $"{frames[i]} ({Imaging.ContactSheet.Percent(changed[i])})").ToList();
-        var verdict = string.Create(CultureInfo.InvariantCulture, $"{frames.Length} {(frames.Length == 1 ? "pair" : "pairs")} compared, ")
+        return string.Create(CultureInfo.InvariantCulture, $"{frames.Length} {(frames.Length == 1 ? "pair" : "pairs")} compared, ")
             + (differing.Count == 0 ? "all identical"
                 : string.Create(CultureInfo.InvariantCulture, $"{differing.Count} {(differing.Count == 1 ? "differs" : "differ")}: ") + string.Join(", ", differing));
-        return new Sheet(verdict, text, image);
     }
 
     /// <summary>
@@ -215,29 +218,38 @@ internal sealed partial class SheetTools(Workspace workspace)
         if (frames is not null)
             RequireSaved(workspace.DisplayCapture(baseline), baselineSaved, frames.Select(p => p.A));
         var pairs = saved.Where(t => baselineFrames.ContainsKey(t.Frame)).Select(t => (A: baselineFrames[t.Frame], B: t)).ToList();
-        if (pairs.Count == 0)
+        if (pairs.Count == 0 && frames is null)
             throw new ToolException("The captures have no saved frames in common in that range; capture both with the same save option.");
 
         var hud = Crop.Union(ReadHud(baseline), ReadHud(folder));
-        var changed = Imaging.ContactSheet.Compare(pairs, region, hud);
+        var names = $"A = {workspace.DisplayCapture(baseline)}, B = {workspace.DisplayCapture(folder)}. ";
+        const string counts = "Any changed pixel counts, since the same build and arguments draw the same frames.";
         // Everything B saved, not only what's in range: under real timing a frame's game time differs between runs.
         var savedInB = SavedFrames(Path.Combine(folder, "frames"), fps).ToDictionary(t => t.Frame);
+        string Name(IReadOnlyList<(SheetTile A, SheetTile B)> shown) =>
+            string.Create(CultureInfo.InvariantCulture, $"vs-{Path.GetFileName(baseline)}_f{shown[0].B.Frame}-f{shown[^1].B.Frame}");
+        if (pairs.Count == 0)
+        {
+            // Listed pairs, such as 15:75, can be compared even when no frame number was saved in both.
+            var listed = frames!.Select(p => (A: baselineFrames[p.A], B: savedInB[p.B])).ToList();
+            var drawn = DrawRows(workspace, folder, Name(listed), listed, options, region, hud, frames, names, counts, lead: "");
+            return new Sheet(PairVerdict(frames!, drawn.Changed), drawn.Text, drawn.Image);
+        }
+
+        var changed = Imaging.ContactSheet.Compare(pairs, region, hud);
         var baselineInRange = baselineSaved.Where(t => IsInRange(t, options)).ToList();
         var verdict = Verdict(pairs, changed,
             Ranges(baselineInRange, i => !savedInB.ContainsKey(baselineInRange[i].Frame)),
             Ranges(saved, i => !baselineFrames.ContainsKey(saved[i].Frame)));
 
         var differing = Enumerable.Range(0, pairs.Count).Where(i => changed[i] > 0).ToList();
-        var names = $"A = {workspace.DisplayCapture(baseline)}, B = {workspace.DisplayCapture(folder)}. ";
         if (differing.Count == 0 && options.Diff && frames is null)
             return new Sheet(verdict, $"{names}Nothing changed, so there's no image; contact_sheet without baseline shows the frames.{Scope(region, hud, blue: false)}", null);
 
         var rows = frames is not null ? frames.Select(p => (A: baselineFrames[p.A], B: savedInB[p.B])).ToList()
             : differing.Count == 0 ? Imaging.ContactSheet.PickEvenly(pairs, count)
             : differing.OrderByDescending(i => changed[i]).Take(count).Order().Select(i => pairs[i]).ToList();
-        var (text, image, _) = DrawRows(workspace, folder,
-            string.Create(CultureInfo.InvariantCulture, $"vs-{Path.GetFileName(baseline)}_f{rows[0].B.Frame}-f{rows[^1].B.Frame}"),
-            rows, options, region, hud, frames, names, "Any changed pixel counts, since the same build and arguments draw the same frames.",
+        var (text, image, _) = DrawRows(workspace, folder, Name(rows), rows, options, region, hud, frames, names, counts,
             lead: frames is null && differing.Count > rows.Count ? string.Create(CultureInfo.InvariantCulture, $"The {rows.Count} that differ most: ") : "");
         return new Sheet(verdict, text, image);
     }

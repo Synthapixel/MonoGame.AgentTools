@@ -202,11 +202,7 @@ internal sealed class GameTools(Workspace workspace)
         ContentBlock? image;
         if (SheetTools.SavedFrames(Path.Combine(output, "frames"), fps: 60).Count > 0)
         {
-            var made = SheetTools.Make(workspace, output, sheet ?? new SheetOptions());
-            if (made.Verdict is not null)
-                text.Insert(0, made.Verdict + "\n");
-            text.Append(made.Caption).Append('\n');
-            image = made.Image;
+            image = AddSheet(workspace, output, sheet ?? new SheetOptions(), text);
         }
         else
         {
@@ -224,6 +220,28 @@ internal sealed class GameTools(Workspace workspace)
             text.Append(full ? "\n" : "").Append(kept).Append('\n');
         var content = new TextContentBlock { Text = text.ToString() };
         return new CallToolResult { Content = image is null ? [content] : [content, image] };
+    }
+
+    /// <summary>
+    /// Adds a finished run's sheet to its result. Sheet options that don't fit what the run saved (a frame past its
+    /// end, a baseline at another fps) cost only the sheet: the run is done and its other results are good.
+    /// </summary>
+    internal static ImageContentBlock? AddSheet(Workspace workspace, string output, SheetOptions sheet, StringBuilder text)
+    {
+        SheetTools.Sheet made;
+        try
+        {
+            made = SheetTools.Make(workspace, output, sheet);
+        }
+        catch (ToolException e)
+        {
+            text.Insert(0, $"No sheet: {e.Message}\n").Append("The run itself finished; contact_sheet makes a sheet from it without re-running.\n");
+            return null;
+        }
+        if (made.Verdict is not null)
+            text.Insert(0, made.Verdict + "\n");
+        text.Append(made.Caption).Append('\n');
+        return made.Image;
     }
 
     private static string SheetCaption(string summaryJson, string folder)

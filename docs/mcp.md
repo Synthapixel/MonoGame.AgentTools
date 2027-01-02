@@ -144,7 +144,9 @@ are enlarged by a whole factor so pixels stay crisp.
 Evenly spaced frames can miss the ones that matter in a scripted run, just before and after an input.
 `frames` shows exactly the ones listed, in that order. A frame that wasn't
 saved is an error that names the nearest saved ones. `capture` takes it in `sheet`, and fails before running
-the game if `save` leaves out a listed frame or the baseline didn't save it.
+the game if `save` leaves out a listed frame or the baseline didn't save it. If the sheet can't be
+made once the game has run, say because the run ended before a listed frame, `capture` says why and still
+returns the run's other results.
 
 | Option | Default | |
 |---|---|---|
